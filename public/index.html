@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Bot Lab — Discord bot simulator</title>
+<style>
+:root{color-scheme:dark;--rail:#1e1f22;--side:#2b2d31;--chat:#313338;--input:#383a40;--hover:#2e3035;--text:#dbdee1;--head:#f2f3f5;--muted:#949ba4;--line:#232428;--brand:#5865f2;--green:#23a55a;--red:#f23f43;--yellow:#f0b232;--code:#1e1f22}
+:root.light{color-scheme:light;--rail:#e3e5e8;--side:#f2f3f5;--chat:#fff;--input:#ebedef;--hover:#f2f3f5;--text:#313338;--head:#060607;--muted:#5c5e66;--line:#e1e2e4;--code:#f2f3f5}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--chat);color:var(--text);font:15px/1.375 "gg sans","Noto Sans",system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #00a8fc;outline-offset:1px}
+.app{display:flex;height:100dvh;min-height:420px}
+.rail{width:72px;background:var(--rail);display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 0;flex:none}
+.server{width:48px;height:48px;border-radius:50%;background:var(--chat);display:grid;place-items:center;font-weight:700;transition:.15s}
+.server:hover,.server.on{border-radius:16px;background:var(--brand);color:#fff}
+.side{width:240px;background:var(--side);display:flex;flex-direction:column;flex:none;min-width:0}
+.bar{height:48px;display:flex;align-items:center;gap:8px;padding:0 14px;border-bottom:1px solid var(--line);font-weight:700;color:var(--head);flex:none}
+.badge{font-size:10px;font-weight:700;color:#000;background:var(--yellow);border-radius:4px;padding:1px 5px}
+.list{flex:1;overflow:auto;padding:8px}
+.cat{display:flex;justify-content:space-between;font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;padding:14px 6px 4px}
+.chan{display:block;width:100%;text-align:left;padding:6px 8px;border-radius:4px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chan:hover{background:var(--hover);color:var(--text)}
+.chan.on{background:var(--input);color:var(--head)}
+.me{display:flex;gap:8px;align-items:center;padding:8px;background:var(--rail)}
+.me select{flex:1;min-width:0;background:var(--input);border:0;border-radius:4px;padding:6px}
+.main{flex:1;display:flex;flex-direction:column;min-width:0}
+.tools{margin-left:auto;display:flex;gap:2px}
+.tool{padding:5px 8px;border-radius:4px;font-size:13px;color:var(--muted);font-weight:600}
+.tool:hover,.tool.on{background:var(--input);color:var(--head)}
+#burger{display:none;font-size:20px}
+.msgs{flex:1;overflow:auto;padding:8px 0 16px}
+.msg{display:flex;gap:16px;padding:6px 16px;position:relative;margin-top:8px}
+.msg:hover{background:var(--hover)}
+.msg.cont{margin-top:0;padding-top:1px;padding-bottom:1px}
+.msg.eph{background:rgba(88,101,242,.1);box-shadow:inset 2px 0 var(--brand)}
+.av{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;flex:none;text-transform:uppercase}
+.cont .av{height:0;background:none!important;color:transparent}
+.body{min-width:0;flex:1;overflow-wrap:anywhere}
+.name{font-weight:600;color:var(--head)}
+.tag{background:var(--brand);color:#fff;font-size:10px;font-weight:600;border-radius:3px;padding:1px 4px;margin-left:4px;vertical-align:1px}
+.time,.sub{font-size:12px;color:var(--muted);margin-left:6px}
+.sub{display:block;margin:0 0 2px}
+.text{white-space:pre-wrap}
+.text h3,.text h4,.text h5{margin:6px 0 2px;color:var(--head)}
+.text blockquote{margin:2px 0;border-left:4px solid var(--muted);padding-left:10px}
+code{background:var(--code);border-radius:3px;padding:1px 4px;font:13px ui-monospace,Consolas,monospace}
+pre{background:var(--code);border-radius:6px;padding:10px;overflow:auto;margin:4px 0;font:13px/1.4 ui-monospace,Consolas,monospace;white-space:pre-wrap}
+.mention{background:rgba(88,101,242,.3);border-radius:3px;padding:0 2px}
+.spoiler{background:#111;color:transparent;border-radius:3px}.spoiler:hover{color:#fff}
+a{color:#00a8fc}
+.embed,.container{background:var(--side);border-left:4px solid var(--input);border-radius:4px;padding:10px 14px;margin-top:4px;max-width:520px}
+.embed b.t{display:block;color:var(--head);margin:4px 0}
+.fields{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.field{flex:1 1 100%}.field.inline{flex:1 1 30%}
+.embed img{max-width:100%;border-radius:4px;margin-top:8px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.btn{border-radius:8px;padding:7px 16px;min-height:34px;font-weight:600;font-size:14px;color:#fff;background:#4e5058}
+.btn:hover{filter:brightness(1.15)}
+.btn.s1{background:var(--brand)}.btn.s3{background:#248046}.btn.s4{background:#da373c}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.sel{background:var(--rail);border:1px solid var(--line);border-radius:8px;padding:9px;width:100%;max-width:400px}
+.section{display:flex;gap:12px;justify-content:space-between;align-items:start}
+hr{border:0;border-top:1px solid var(--muted);opacity:.4;margin:8px 0}
+.react{background:var(--side);border:1px solid var(--line);border-radius:8px;padding:2px 8px;font-size:14px}
+.hoverbar{position:absolute;right:16px;top:-10px;background:var(--chat);border:1px solid var(--line);border-radius:6px;display:none;box-shadow:0 2px 8px #0004}
+.hoverbar button{padding:4px 8px}
+.msg:hover .hoverbar,.msg:focus-within .hoverbar{display:flex}
+.error{margin:6px 16px;padding:8px 12px;border-radius:6px;background:rgba(242,63,67,.14);border:1px solid var(--red)}
+.compose{position:relative;padding:0 16px 8px}
+.compose input{width:100%;background:var(--input);border:0;border-radius:8px;padding:12px 16px}
+.status{font-size:12px;color:var(--muted);height:20px;padding:2px 4px}
+.ac{position:absolute;left:16px;right:16px;bottom:100%;background:var(--side);border-radius:8px;box-shadow:0 4px 16px #0006;max-height:240px;overflow:auto;padding:6px}
+.ac button{display:block;width:100%;text-align:left;padding:8px;border-radius:4px}.ac button:hover{background:var(--input)}
+.panel{width:260px;background:var(--side);flex:none;display:flex;flex-direction:column;min-width:0}
+.panel.wide{width:min(48vw,640px)}
+.panel.hide{display:none}
+.pad{flex:1;overflow:auto;padding:12px;min-height:0;display:flex;flex-direction:column;gap:8px}
+.files{display:flex;flex-wrap:wrap;gap:4px}
+textarea{width:100%;background:var(--code);border:1px solid var(--line);border-radius:6px;padding:10px;font:13px/1.45 ui-monospace,Consolas,monospace;resize:vertical;tab-size:2}
+#code{flex:1;min-height:280px;white-space:pre}
+.act{background:var(--brand);color:#fff;border-radius:6px;padding:8px 14px;font-weight:600}
+.act.gray{background:#4e5058}
+.card{background:var(--chat);border-radius:8px;padding:10px;overflow-wrap:anywhere}
+.ok{color:var(--green)}.bad{color:var(--red)}.muted{color:var(--muted);font-size:13px}
+.member{display:flex;gap:10px;align-items:center;padding:5px}.member .av{width:32px;height:32px;font-size:13px}
+.overlay{position:fixed;inset:0;background:#000a;display:grid;place-items:center;padding:16px;z-index:20}
+.overlay[hidden]{display:none}
+.modal{background:var(--chat);border-radius:12px;width:min(440px,100%);max-height:100%;overflow:auto;padding:18px}
+.modal label{display:block;font-weight:600;font-size:13px;margin:12px 0 4px}
+.modal input{width:100%;background:var(--rail);border:1px solid var(--line);border-radius:6px;padding:9px}
+.modal .row{justify-content:flex-end;margin-top:16px}
+@media (max-width:1100px){.panel.members{display:none}.panel.members.force{display:flex}}
+@media (max-width:760px){
+ .rail,.side{display:none}
+ .app.nav .rail,.app.nav .side{display:flex;position:fixed;top:0;bottom:0;z-index:10}
+ .app.nav .side{left:72px;box-shadow:0 0 0 100vw #0008}
+ #burger{display:block}
+ .panel,.panel.wide,.panel.members.force{position:fixed;inset:48px 0 0 0;width:auto;z-index:9}
+ .bar{padding:0 8px}
+ .main>.bar .badge,#title .h{display:none}
+ .msg{gap:10px;padding-left:10px;padding-right:10px}
+}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <nav class="rail" aria-label="Servers">
+    <button class="server on" title="Test Server">TS</button>
+    <button class="server" data-do="theme" title="Light or dark">◐</button>
+  </nav>
+  <aside class="side">
+    <div class="bar">Test Server <span class="badge">SIMULATED</span></div>
+    <div class="list" id="channels"></div>
+    <div class="me"><label for="who" class="muted">Acting as</label><select id="who"></select></div>
+  </aside>
+  <main class="main">
+    <header class="bar">
+      <button id="burger" data-do="nav" aria-label="Channels">☰</button>
+      <span id="title"></span><span class="badge">SIMULATED</span>
+      <div class="tools">
+        <button class="tool" data-panel="code">Code</button>
+        <button class="tool" data-panel="tests">Tests</button>
+        <button class="tool" data-panel="inspect">Logs</button>
+        <button class="tool" data-panel="members" aria-label="Members">👥</button>
+        <button class="tool" data-do="reset" title="Clear the chat">↺</button>
+      </div>
+    </header>
+    <div class="msgs" id="msgs" aria-live="polite"></div>
+    <div class="compose">
+      <div class="ac" id="ac" hidden></div>
+      <input id="input" autocomplete="off" aria-label="Message">
+      <div class="status" id="status"></div>
+    </div>
+  </main>
+  <aside class="panel members" id="panel"></aside>
+</div>
+<div class="overlay" id="overlay" hidden></div>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const store = { get() { try { return JSON.parse(localStorage.getItem('botlab2')); } catch (_) { return null; } }, set(v) { try { localStorage.setItem('botlab2', JSON.stringify(v)); } catch (_) {} } };
+const STARTER = `const { Client, GatewayIntentBits } = require('discord.js');
+const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent] });
+
+client.once('ready', async () => {
+  await client.application.commands.set([{ name: 'ping', description: 'Check the bot' }]);
+});
+client.on('interactionCreate', async (i) => {
+  if (i.isChatInputCommand() && i.commandName === 'ping') await i.reply('🏓 Pong!');
+});
+client.on('messageCreate', (m) => {
+  if (!m.author.bot && m.content === '!hello') m.reply('Hello **' + m.author.username + '**! 👋');
+});
+client.login(process.env.DISCORD_TOKEN);
+`;
+const STARTER_TESTS = JSON.stringify([
+  { name: '/ping replies', actions: [{ type: 'slash', command: 'ping' }], expect: { contains: 'Pong' } },
+  { name: '!hello greets', actions: [{ type: 'message', content: '!hello' }], expect: { contains: 'Hello' } },
+], null, 2);
+
+const S = Object.assign({ files: { 'index.js': STARTER }, file: 'index.js', actions: [], who: 'alice', channel: 'general', channels: [], tests: STARTER_TESTS, history: [], light: false, settings: {} }, store.get() || {});
+let R = { messages: [], commands: [], channels: [{ name: 'general' }], members: [], roles: [], errors: [], logs: [], warnings: [], events: [] };
+let testResult = null, panel = '', busy = false, widget = false, dismissedModal = '';
+const STARTED = Date.now();
+const save = () => store.set(S);
+const settings = () => Object.assign({}, S.settings, { channels: [...new Set([...(S.settings.channels || []), ...S.channels])] });
+
+// ---------- transport: plain web, or inside ChatGPT (MCP Apps bridge) ----------
+let rpcId = 0; const pending = new Map();
+const post = (m) => window.parent.postMessage(Object.assign({ jsonrpc: '2.0' }, m), '*');
+const rpc = (method, params) => new Promise((resolve, reject) => { const id = ++rpcId; pending.set(id, { resolve, reject }); post({ id, method, params }); });
+window.addEventListener('message', (e) => {
+  if (e.source !== window.parent || window.parent === window) return;
+  const m = e.data; if (!m || m.jsonrpc !== '2.0') return;
+  if (m.id !== undefined && pending.has(m.id)) { const p = pending.get(m.id); pending.delete(m.id); return m.error ? p.reject(new Error(m.error.message)) : p.resolve(m.result); }
+  if (m.method === 'ui/notifications/tool-input') { const a = m.params.arguments || {}; if (a.files) { S.files = a.files; S.file = Object.keys(a.files)[0]; S.actions = a.actions || []; S.settings = a.settings || {}; S.channels = []; renderAll(); } }
+  if (m.method === 'ui/notifications/tool-result') { const d = m.params.structuredContent; if (d && d.messages) { R = d; follow(); renderAll(); } }
+  if (m.method === 'ui/resource-teardown' && m.id !== undefined) post({ id: m.id, result: {} });
+});
+async function call(payload) {
+  if (widget) {
+    const r = await rpc('tools/call', { name: payload.tests ? 'run_tests' : 'run_bot', arguments: payload });
+    if (r.isError) throw new Error(r.content[0].text);
+    return r.structuredContent;
+  }
+  const res = await fetch('/api/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+  const data = await res.json().catch(() => ({ error: 'Server error ' + res.status }));
+  if (!res.ok) throw new Error(data.error || 'Server error ' + res.status);
+  return data;
+}
+
+// ---------- run ----------
+const status = (t) => { $('status').textContent = t || ''; };
+function follow() {
+  const last = R.messages.filter((m) => m.actionIndex === S.actions.length - 1 && !m.deleted).pop();
+  if (last && R.channels.some((c) => c.name === last.channel)) S.channel = last.channel;
+}
+async function runNow(jump) {
+  busy = true; status((R.botName || 'Bot') + ' is running…');
+  try {
+    R = await call({ files: S.files, actions: S.actions, settings: settings() });
+    if (jump) follow();
+    status('');
+    if (widget && S.actions.length) rpc('ui/update-model-context', { content: [{ type: 'text', text: 'Bot Lab state after the user interacted:\n' + report() }] }).catch(() => {});
+  } catch (e) { status(e.message); }
+  busy = false; save(); renderAll();
+}
+function act(a) {
+  if (busy) return;
+  if (S.actions.length >= 100) return status('100 actions reached. Press ↺ to clear the chat.');
+  S.actions.push(Object.assign({ user: S.who, channel: S.channel }, a));
+  dismissedModal = '';
+  runNow(true);
+}
+
+// ---------- rendering ----------
+function md(src) {
+  const blocks = [];
+  let s = String(src ?? '').replace(/```(?:\w*\n)?([\s\S]*?)```/g, (_, c) => { blocks.push('<pre>' + esc(c) + '</pre>'); return '\u0000' + (blocks.length - 1) + '\u0000'; })
+    .replace(/`([^`\n]+)`/g, (_, c) => { blocks.push('<code>' + esc(c) + '</code>'); return '\u0000' + (blocks.length - 1) + '\u0000'; });
+  s = esc(s)
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+    .replace(/^### (.*)$/gm, '<h5>$1</h5>').replace(/^## (.*)$/gm, '<h4>$1</h4>').replace(/^# (.*)$/gm, '<h3>$1</h3>')
+    .replace(/^&gt; (.*)$/gm, '<blockquote>$1</blockquote>')
+    .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/__(.+?)__/g, '<u>$1</u>').replace(/\*(.+?)\*/g, '<i>$1</i>').replace(/~~(.+?)~~/g, '<s>$1</s>')
+    .replace(/\|\|(.+?)\|\|/g, '<span class="spoiler">$1</span>')
+    .replace(/&lt;(#|@&amp;|@!?)(\d+)&gt;/g, (_, k, id) => '<span class="mention">' + esc(mentionName(k, id)) + '</span>')
+    .replace(/&lt;t:(\d+)(?::\w)?&gt;/g, (_, t) => '<span class="mention">' + esc(new Date(t * 1000).toLocaleString()) + '</span>');
+  return s.replace(/\u0000(\d+)\u0000/g, (_, i) => blocks[i]);
+}
+function mentionName(k, id) {
+  const list = k === '#' ? R.channels : k.startsWith('@&') ? R.roles : R.members;
+  const x = (list || []).find((v) => v.id === id);
+  return (k === '#' ? '#' : '@') + (x ? x.name : 'unknown');
+}
+const color = (n) => (typeof n === 'number' ? '#' + n.toString(16).padStart(6, '0') : '');
+const hue = (s) => [...s].reduce((a, c) => a + c.charCodeAt(0) * 7, 0) % 360;
+const avatar = (name, bot) => `<div class="av" style="background:${bot ? 'var(--brand)' : `hsl(${hue(name)} 45% 45%)`}">${esc(name[0])}</div>`;
+const img = (o) => (!widget && o && /^https:\/\//.test(o.url) && !o.url.includes('cdn.example') ? `<img src="${esc(o.url)}" alt="embed image">` : o ? `<div class="muted">🖼 ${esc(o.url)}</div>` : '');
+function embed(e) {
+  return `<div class="embed" style="border-color:${color(e.color)}">${e.author ? `<div class="muted">${esc(e.author.name)}</div>` : ''}${e.title ? `<b class="t">${md(e.title)}</b>` : ''}${e.description ? `<div class="text">${md(e.description)}</div>` : ''}
+  ${e.fields ? `<div class="fields">${e.fields.map((f) => `<div class="field ${f.inline ? 'inline' : ''}"><b>${esc(f.name)}</b><div class="text">${md(f.value)}</div></div>`).join('')}</div>` : ''}
+  ${img(e.thumbnail)}${img(e.image)}${e.footer || e.timestamp ? `<div class="muted">${esc(e.footer?.text || '')} ${e.timestamp ? esc(new Date(e.timestamp).toLocaleString()) : ''}</div>` : ''}</div>`;
+}
+function comp(c, m) {
+  const d = `data-mid="${esc(m.id)}" data-cid="${esc(c.custom_id)}"`;
+  const emoji = c.emoji ? esc(c.emoji.name) + ' ' : '';
+  if (c.type === 1) return `<div class="row">${(c.components || []).map((x) => comp(x, m)).join('')}</div>`;
+  if (c.type === 2) return c.style === 5 ? `<a class="btn" href="${/^https?:/.test(c.url) ? esc(c.url) : '#'}" target="_blank" rel="noopener noreferrer">${emoji}${esc(c.label)} ↗</a>` : `<button class="btn s${Number(c.style)}" data-do="click" ${d} ${c.disabled ? 'disabled' : ''}>${emoji}${esc(c.label)}</button>`;
+  if ([3, 5, 6, 8].includes(c.type)) {
+    const opts = c.type === 3 ? (c.options || []).map((o) => [o.value, o.label]) : c.type === 5 ? R.members.map((x) => [x.name, x.name]) : c.type === 6 ? R.roles.map((x) => [x.name, x.name]) : R.channels.map((x) => [x.name, x.name]);
+    const multi = (c.max_values || 1) > 1;
+    return `<select class="sel" data-select ${d} ${multi ? 'multiple' : ''} ${c.disabled ? 'disabled' : ''} aria-label="${esc(c.placeholder || 'Selection')}">${multi ? '' : `<option value="">${esc(c.placeholder || 'Make a selection')}</option>`}${opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select>${multi ? `<button class="btn s1" data-do="multi" ${d}>Confirm</button>` : ''}`;
+  }
+  if (c.type === 10) return `<div class="text">${md(c.content)}</div>`;
+  if (c.type === 14) return c.divider === false ? '<br>' : '<hr>';
+  if (c.type === 9) return `<div class="section"><div>${(c.components || []).map((x) => comp(x, m)).join('')}</div>${c.accessory ? comp(c.accessory, m) : ''}</div>`;
+  if (c.type === 17) return `<div class="container" style="border-color:${color(c.accent_color)}">${(c.components || []).map((x) => comp(x, m)).join('')}</div>`;
+  return '';
+}
+function renderMessages() {
+  const box = $('msgs'); const list = R.messages.filter((m) => !m.deleted && m.channel === S.channel && (!m.visibleTo || m.visibleTo === S.who));
+  let prev = null, html = list.length ? '' : `<div style="padding:16px"><h2>Welcome to #${esc(S.channel)}</h2><p class="muted">Type <code>/</code> for your bot's commands, or send a message. Open <b>Code</b> to paste your bot.</p></div>`;
+  const hidden = R.messages.filter((m) => !m.deleted && m.channel === S.channel && m.visibleTo && m.visibleTo !== S.who).length;
+  for (const m of list) {
+    const cont = prev && prev.author === m.author && !m.replyTo && !m.usedCommand && !m.ephemeral && !prev.ephemeral && m.time - prev.time < 420000;
+    prev = m;
+    html += `<div class="msg ${cont ? 'cont' : ''} ${m.ephemeral ? 'eph' : ''}">${avatar(m.author, m.bot)}<div class="body">
+    ${m.replyTo ? `<span class="sub">↱ replying to @${esc(m.replyTo)}</span>` : ''}${m.usedCommand ? `<span class="sub">${esc(m.usedCommand.user)} used <span class="mention">/${esc(m.usedCommand.name)}</span></span>` : ''}
+    ${cont ? '' : `<span class="name">${esc(m.author)}</span>${m.bot ? '<span class="tag">APP</span>' : ''}<span class="time">${new Date(STARTED + m.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>`}
+    ${m.thinking ? `<div class="muted"><i>${esc(m.author)} is thinking…</i></div>` : m.content ? `<div class="text">${md(m.content)}${m.edited ? ' <span class="muted">(edited)</span>' : ''}</div>` : ''}
+    ${(m.embeds || []).map(embed).join('')}${(m.components || []).map((c) => comp(c, m)).join('')}
+    ${(m.files || []).map((f) => `<div class="card">📎 ${esc(f)}</div>`).join('')}
+    ${m.reactions?.length ? `<div class="row">${m.reactions.filter((r) => r.users.length).map((r) => `<button class="react" data-do="react" data-mid="${esc(m.id)}" data-emoji="${esc(r.emoji)}">${esc(r.emoji)} ${r.users.length}</button>`).join('')}</div>` : ''}
+    ${m.ephemeral ? '<div class="muted">👁 Only you can see this</div>' : ''}</div>
+    <div class="hoverbar">${['👍', '❤️', '✅'].map((e) => `<button data-do="react" data-mid="${esc(m.id)}" data-emoji="${e}" aria-label="React ${e}">${e}</button>`).join('')}</div></div>`;
+  }
+  if (hidden) html += `<div class="muted" style="padding:8px 16px">${hidden} private message(s) hidden. Switch "Acting as" to see them.</div>`;
+  html += R.errors.map((e) => `<div class="error">⚠️ ${esc(e.message)}</div>`).join('');
+  box.innerHTML = html; box.scrollTop = box.scrollHeight;
+}
+function renderSide() {
+  $('channels').innerHTML = `<div class="cat">Text channels <button data-do="addchannel" aria-label="Add channel">＋</button></div>` + R.channels.filter((c) => c.type !== 1).map((c) => `<button class="chan ${c.name === S.channel ? 'on' : ''}" data-do="channel" data-name="${esc(c.name)}">${c.type === 2 ? '🔊' : c.type === 11 ? '🧵' : '#'} ${esc(c.name)}</button>`).join('') + (R.channels.some((c) => c.type === 1) ? '<div class="cat">Direct messages</div>' + R.channels.filter((c) => c.type === 1).map((c) => `<button class="chan ${c.name === S.channel ? 'on' : ''}" data-do="channel" data-name="${esc(c.name)}">${esc(c.name)}</button>`).join('') : '');
+  const people = R.members.filter((m) => !m.bot).map((m) => m.name);
+  $('who').innerHTML = (people.length ? people : ['alice', 'bob', 'mod', 'admin', 'owner']).map((n) => `<option ${n === S.who ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  $('title').innerHTML = `<span class="h">#</span> ${esc(S.channel)}`;
+  $('input').placeholder = `Message #${S.channel}`;
+  document.querySelectorAll('[data-panel]').forEach((b) => b.classList.toggle('on', b.dataset.panel === panel));
+}
+function renderPanel() {
+  const p = $('panel'); const name = panel || 'members';
+  p.className = 'panel ' + (name === 'code' || name === 'tests' ? 'wide' : name === 'members' ? 'members' + (panel ? ' force' : '') : '');
+  const head = (t) => `<div class="bar">${t}<div class="tools"><button class="tool" data-do="closepanel" aria-label="Close panel">✕</button></div></div>`;
+  if (name === 'members') {
+    p.innerHTML = head('Members') + `<div class="pad">${R.members.map((m) => `<div class="member">${avatar(m.name, m.bot)}<div><div class="name">${esc(m.name)}${m.bot ? '<span class="tag">APP</span>' : ''}</div><div class="muted">${esc(m.roles.join(', '))}</div></div></div>`).join('')}</div>`;
+  } else if (name === 'code') {
+    p.innerHTML = head('Bot code') + `<div class="pad"><div class="files">${Object.keys(S.files).map((f) => `<button class="tool ${f === S.file ? 'on' : ''}" data-do="file" data-name="${esc(f)}">${esc(f)}</button>`).join('')}<button class="tool" data-do="addfile">＋ file</button>${S.file !== 'index.js' ? '<button class="tool" data-do="delfile">Delete file</button>' : ''}</div>
+    <textarea id="code" spellcheck="false" aria-label="Source code">${esc(S.files[S.file] || '')}</textarea>
+    <div class="row"><button class="act" data-do="runcode">▶ Run code</button>${S.history.length ? `<button class="act gray" data-do="undo">Restore previous run (${S.history.length})</button>` : ''}</div>
+    <div class="muted">discord.js only. Never paste a real bot token.</div></div>`;
+  } else if (name === 'tests') {
+    p.innerHTML = head('Tests') + `<div class="pad"><textarea id="tests" rows="12" spellcheck="false" aria-label="Tests as JSON">${esc(S.tests)}</textarea><div class="row"><button class="act" data-do="runtests">▶ Run all tests</button><button class="act gray" data-do="copy">Copy report for ChatGPT</button></div>
+    ${testResult ? `<b class="${testResult.failed ? 'bad' : 'ok'}">${testResult.passed} passed · ${testResult.failed} failed</b>${testResult.results.map((t) => `<div class="card"><b class="${t.pass ? 'ok' : 'bad'}">${t.pass ? '✓' : '✗'}</b> ${esc(t.name)}${t.failures.map((f) => `<div class="muted">${esc(f)}</div>`).join('')}</div>`).join('')}` : ''}</div>`;
+  } else {
+    const list = (title, arr, f) => `<b>${title}</b>${arr.length ? arr.map((x) => `<div class="card">${f(x)}</div>`).join('') : '<div class="muted">None</div>'}`;
+    p.innerHTML = head('Logs') + `<div class="pad"><button class="act gray" data-do="copy">Copy report for ChatGPT</button>${list('Errors', R.errors, (e) => esc(e.message) + (e.stack ? `<pre>${esc(e.stack)}</pre>` : ''))}${list('Warnings', R.warnings, esc)}${list('Console', R.logs, (l) => esc(l.text))}${list('Server events', R.events, (e) => esc(e.text))}${list('Slash commands', R.commands, (c) => '/' + esc(c.name) + ' <span class="muted">' + esc(c.description) + '</span>')}${list('Roles', R.roles, (r) => `<b>${esc(r.name)}</b><div class="muted">${esc(r.permissions.join(', ') || 'no permissions')}</div>`)}<b>Last action</b><pre>${esc(JSON.stringify(S.actions[S.actions.length - 1] || {}, null, 2))}</pre></div>`;
+  }
+}
+function renderModal() {
+  const m = R.modal, o = $('overlay');
+  if (!m || m.user !== S.who || dismissedModal === m.customId) { o.hidden = true; o.innerHTML = ''; return; }
+  o.hidden = false;
+  o.innerHTML = `<form class="modal" id="form" role="dialog" aria-label="${esc(m.title)}"><h3>${esc(m.title)}</h3>${m.inputs.map((i) => `<label>${esc(i.label)}${i.required === false ? '' : ' <span class="bad">*</span>'}</label>${i.style === 2 ? `<textarea rows="4" name="${esc(i.custom_id)}" placeholder="${esc(i.placeholder || '')}" maxlength="${Number(i.max_length) || 4000}" ${i.required === false ? '' : 'required'}>${esc(i.value || '')}</textarea>` : `<input name="${esc(i.custom_id)}" value="${esc(i.value || '')}" placeholder="${esc(i.placeholder || '')}" maxlength="${Number(i.max_length) || 4000}" ${i.required === false ? '' : 'required'}>`}`).join('')}<div class="row"><button type="button" class="act gray" data-do="cancel">Cancel</button><button class="act">Submit</button></div></form>`;
+}
+function renderAll() { document.documentElement.classList.toggle('light', S.light); if (!R.channels.some((c) => c.name === S.channel)) S.channel = 'general'; renderSide(); renderMessages(); renderPanel(); renderModal(); }
+function report() {
+  return [`Files: ${Object.keys(S.files).join(', ')}`, `Errors:\n${R.errors.map((e) => '- ' + e.message).join('\n') || 'none'}`,
+    `Chat:\n${R.messages.slice(-30).map((m) => `[#${m.channel}] ${m.author}${m.ephemeral ? ' (private)' : ''}: ${m.content || ''} ${m.embeds?.length ? JSON.stringify(m.embeds) : ''}${m.components?.length ? ' ' + JSON.stringify(m.components) : ''}`).join('\n')}`,
+    `Logs:\n${R.logs.slice(-15).map((l) => l.text).join('\n') || 'none'}`, testResult ? `Tests: ${JSON.stringify(testResult)}` : ''].join('\n').slice(0, 15000);
+}
+
+// ---------- slash command typing:  /name sub key:value ----------
+function parseSlash(v) {
+  const [head, ...rest] = v.slice(1).split(' ');
+  const cmd = R.commands.find((c) => c.name === head); const a = { type: 'slash', command: head, options: {} };
+  let tail = rest.join(' ').trim(); let defs = cmd?.options || [];
+  for (let n = 0; n < 2; n++) {
+    const word = tail.split(' ')[0]; const sub = defs.find((o) => o.name === word && o.type <= 2);
+    if (!sub) break;
+    if (sub.type === 2) a.group = word; else a.subcommand = word;
+    defs = sub.options || []; tail = tail.slice(word.length).trim();
+  }
+  const keys = [...tail.matchAll(/(?:^|\s)([\w-]+):/g)].filter((m) => !defs.length || defs.some((d) => d.name === m[1]));
+  keys.forEach((m, i) => { a.options[m[1]] = tail.slice(m.index + m[0].length, i + 1 < keys.length ? keys[i + 1].index : undefined).trim(); });
+  if (!keys.length && tail && defs[0]) a.options[defs[0].name] = tail;
+  return a;
+}
+function suggestions() {
+  const v = $('input').value, box = $('ac');
+  if (!v.startsWith('/')) { box.hidden = true; return; }
+  const head = v.slice(1).split(' ')[0];
+  const items = R.commands.filter((c) => (!c.type || c.type === 1) && c.name.startsWith(head)).flatMap((c) => {
+    const subs = (c.options || []).filter((o) => o.type === 1);
+    return subs.length ? subs.map((s) => ({ text: `/${c.name} ${s.name} `, opts: s.options, desc: s.description })) : [{ text: `/${c.name} `, opts: c.options, desc: c.description }];
+  });
+  box.hidden = !items.length;
+  box.innerHTML = items.slice(0, 25).map((i) => `<button data-do="suggest" data-text="${esc(i.text + (i.opts?.[0]?.required ? i.opts[0].name + ':' : ''))}"><b>${esc(i.text)}</b> ${(i.opts || []).map((o) => `<code>${esc(o.name)}:</code>`).join(' ')}<div class="muted">${esc(i.desc || '')}</div></button>`).join('');
+}
+
+// ---------- events ----------
+$('input').addEventListener('input', suggestions);
+$('input').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') $('ac').hidden = true;
+  if (e.key === 'Tab' && !$('ac').hidden) { e.preventDefault(); $('ac').querySelector('button')?.click(); }
+  if (e.key !== 'Enter' || e.isComposing || busy) return;
+  const v = e.target.value.trim(); if (!v) return;
+  e.target.value = ''; $('ac').hidden = true;
+  act(v.startsWith('/') && R.commands.some((c) => c.name === v.slice(1).split(' ')[0]) ? parseSlash(v) : { type: 'message', content: v });
+});
+$('who').addEventListener('change', (e) => { S.who = e.target.value; save(); renderAll(); });
+document.addEventListener('input', (e) => { if (e.target.id === 'code') { S.files[S.file] = e.target.value; save(); } if (e.target.id === 'tests') { S.tests = e.target.value; save(); } });
+document.addEventListener('change', (e) => { const s = e.target.closest('[data-select]'); if (s && !s.multiple && s.value) act({ type: 'select', customId: s.dataset.cid, messageId: s.dataset.mid, values: [s.value] }); });
+document.addEventListener('submit', (e) => { e.preventDefault(); if (e.target.id === 'form') act({ type: 'modal', fields: Object.fromEntries(new FormData(e.target)), channel: R.modal.channel }); });
+// confirm(), prompt() and alert() are blocked inside ChatGPT, so none are used.
+function ask(title, done) {
+  const o = $('overlay'); o.hidden = false;
+  o.innerHTML = `<div class="modal"><label for="ask">${esc(title)}</label><input id="ask"><div class="row"><button class="act gray" data-do="cancel">Cancel</button><button class="act" id="ok">OK</button></div></div>`;
+  $('ask').focus();
+  const go = () => { const v = $('ask').value.trim(); o.hidden = true; o.innerHTML = ''; if (v) done(v); };
+  $('ok').onclick = go; $('ask').onkeydown = (e) => { if (e.key === 'Enter') go(); };
+}
+document.addEventListener('click', async (e) => {
+  const t = e.target.closest('[data-do],[data-panel]');
+  if (!t) { if (e.target === $('app')) $('app').classList.remove('nav'); return; }
+  if (t.dataset.panel) { panel = panel === t.dataset.panel ? '' : t.dataset.panel; renderSide(); renderPanel(); return; }
+  const d = t.dataset;
+  switch (d.do) {
+    case 'click': act({ type: 'click', customId: d.cid, messageId: d.mid }); break;
+    case 'multi': { const s = t.parentElement.querySelector(`select[data-cid="${CSS.escape(d.cid)}"]`); const values = [...s.selectedOptions].map((o) => o.value); if (values.length) act({ type: 'select', customId: d.cid, messageId: d.mid, values }); break; }
+    case 'react': act({ type: 'react', emoji: d.emoji, messageId: d.mid }); break;
+    case 'channel': S.channel = d.name; $('app').classList.remove('nav'); save(); renderAll(); break;
+    case 'nav': $('app').classList.toggle('nav'); break;
+    case 'theme': S.light = !S.light; save(); renderAll(); break;
+    case 'reset': S.actions = []; testResult = null; runNow(); break;
+    case 'closepanel': panel = ''; $('panel').classList.remove('force'); renderSide(); renderPanel(); if (innerWidth <= 1100) $('panel').className = 'panel members'; break;
+    case 'cancel': dismissedModal = R.modal?.customId || ''; $('overlay').hidden = true; break;
+    case 'suggest': $('input').value = d.text; $('input').focus(); $('ac').hidden = true; break;
+    case 'addchannel': ask('New channel name', (v) => { const n = v.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').slice(0, 80); S.channels.push(n); S.channel = n; runNow(); }); break;
+    case 'file': S.file = d.name; renderPanel(); break;
+    case 'addfile': ask('File name, e.g. commands/ping.js', (v) => { S.files[v] ||= ''; S.file = v; save(); renderPanel(); }); break;
+    case 'delfile': delete S.files[S.file]; S.file = Object.keys(S.files)[0]; save(); renderPanel(); break;
+    case 'runcode': {
+      const snap = JSON.stringify(S.ran || null), now = JSON.stringify(S.files);
+      if (S.ran && snap !== now) S.history = [...S.history, S.ran].slice(-10);
+      S.ran = JSON.parse(now); S.actions = []; testResult = null;
+      if (innerWidth <= 760) panel = '';
+      runNow(); break;
+    }
+    case 'undo': S.files = S.history.pop(); S.ran = JSON.parse(JSON.stringify(S.files)); S.file = Object.keys(S.files)[0]; S.actions = []; runNow(); break;
+    case 'runtests': {
+      let tests; try { tests = JSON.parse(S.tests); } catch (x) { return status('Tests are not valid JSON: ' + x.message); }
+      t.textContent = 'Running…';
+      try { testResult = await call({ files: S.files, tests, settings: settings() }); status(''); } catch (x) { status(x.message); }
+      renderPanel(); break;
+    }
+    case 'copy':
+      try { await navigator.clipboard.writeText(report()); t.textContent = 'Copied ✓'; }
+      catch (_) { $('overlay').hidden = false; $('overlay').innerHTML = `<div class="modal"><label>Select all and copy</label><textarea rows="12">${esc(report())}</textarea><div class="row"><button class="act" data-do="cancel">Close</button></div></div>`; }
+      break;
+  }
+});
+
+// ---------- start ----------
+(async () => {
+  if (window.parent !== window) {
+    try {
+      await Promise.race([rpc('ui/initialize', { protocolVersion: '2026-01-26', appInfo: { name: 'bot-lab', version: '2.0.0' }, appCapabilities: {} }), new Promise((_, r) => setTimeout(() => r(new Error('no host')), 1500))]);
+      widget = true; post({ method: 'ui/notifications/initialized' }); post({ method: 'ui/notifications/size-changed', params: { height: 620 } });
+      document.body.style.height = '620px'; $('app').style.height = '620px';
+    } catch (_) {}
+  }
+  renderAll();
+  if (!widget) runNow();
+})();
+</script>
+</body>
+</html>
