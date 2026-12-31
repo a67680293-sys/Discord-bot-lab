@@ -62,3 +62,7 @@ A ChatGPT-first Discord.js bot simulator with a Discord-inspired interface, isol
 2. Verify the new MCP tools through a real JSON-RPC `tools/list` and `tools/call` request, not just source inspection.
 3. Browser-test AI Guide, workspace export/import, mobile toolbar scrolling, and report copy.
 4. Add source editor syntax highlighting, version diff/restore, paste-multiple-files, and automated layout checks.
+
+- Added a local JavaScript syntax-highlight layer, line-number gutter, Tab indentation, and a line-based diff view against the last executed version.
+- Added a paste-multiple-files JSON workflow and ensured exported settings are restored on import.
+- Fixed the ChatGPT widget bridge so startup runs, empty-action runs, ordinary runs, and test runs all send a fresh report to model context, not only runs with non-empty action lists.
