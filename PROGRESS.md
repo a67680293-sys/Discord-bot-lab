@@ -1,6 +1,6 @@
 # Bot Lab Progress
 
-Last updated: 2026-12-31
+Last updated: 2026-12-31 — Stage 1A UI/MCP updates
 
 ## Project intent
 A ChatGPT-first Discord.js bot simulator with a Discord-inspired interface, isolated bot-code execution, scenario tests, readable logs, and an MCP control surface. All Discord behavior is simulated; no real Discord connection is made.
@@ -45,3 +45,20 @@ A ChatGPT-first Discord.js bot simulator with a Discord-inspired interface, isol
 
 ## Change log
 - 2026-12-31: Audited live UI and health endpoint; added this progress tracker and ChatGPT operating guide.
+
+
+## Latest implementation update — Stage 1A
+- Added an AI Guide panel inside the existing Discord-inspired UI.
+- Added workspace JSON import/export; imports validate paths and size and never auto-run code.
+- Expanded the ChatGPT report with source files, actions, simulated messages, channels, roles, members, commands, logs, events, errors, warnings, and test results. Common credential-like lines are redacted.
+- Made the top toolbar horizontally scrollable on narrow screens.
+- Added MCP tools `validate_bot_files` and `compare_bot_runs` so ChatGPT can check startup and compare old/new bot behavior using the same simulated actions.
+- Added `npm test`, a Node test suite, and corrected the scenario draft to match the runner's actual supported schema.
+- Static JavaScript syntax check of the updated UI passed. The new Vercel production deployment returned READY, the live page returned HTTP 200, and `/api/health` returned HTTP 200.
+- Runtime regression tests have **not** been executed in a clean Node 22 environment yet. Creating a GitHub Actions workflow was blocked by the connected GitHub integration's permission to write under `.github/workflows`; no workflow is claimed to be active.
+
+## Remaining next steps
+1. Run `npm test` in a clean Node 22 environment and fix any failures without weakening assertions.
+2. Verify the new MCP tools through a real JSON-RPC `tools/list` and `tools/call` request, not just source inspection.
+3. Browser-test AI Guide, workspace export/import, mobile toolbar scrolling, and report copy.
+4. Add source editor syntax highlighting, version diff/restore, paste-multiple-files, and automated layout checks.
