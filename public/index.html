@@ -124,6 +124,7 @@ textarea{width:100%;background:var(--code);border:1px solid var(--line);border-r
         <button class="tool" data-panel="code">Code</button>
         <button class="tool" data-panel="tests">Tests</button>
         <button class="tool" data-panel="inspect">Logs</button>
+        <button class="tool" data-panel="guide" aria-label="ChatGPT workflow guide">AI Guide</button>
         <button class="tool" data-panel="members" aria-label="Members">👥</button>
         <button class="tool" data-do="reset" title="Clear the chat">↺</button>
       </div>
@@ -293,7 +294,7 @@ function renderSide() {
 }
 function renderPanel() {
   const p = $('panel'); const name = panel || 'members';
-  p.className = 'panel ' + (name === 'code' || name === 'tests' ? 'wide' : name === 'members' ? 'members' + (panel ? ' force' : '') : '');
+  p.className = 'panel ' + (name === 'code' || name === 'tests' || name === 'guide' ? 'wide' : name === 'members' ? 'members' + (panel ? ' force' : '') : '');
   const head = (t) => `<div class="bar">${t}<div class="tools"><button class="tool" data-do="closepanel" aria-label="Close panel">✕</button></div></div>`;
   if (name === 'members') {
     p.innerHTML = head('Members') + `<div class="pad">${R.members.map((m) => `<div class="member">${avatar(m.name, m.bot)}<div><div class="name">${esc(m.name)}${m.bot ? '<span class="tag">APP</span>' : ''}</div><div class="muted">${esc(m.roles.join(', '))}</div></div></div>`).join('')}</div>`;
@@ -305,6 +306,20 @@ function renderPanel() {
   } else if (name === 'tests') {
     p.innerHTML = head('Tests') + `<div class="pad"><textarea id="tests" rows="12" spellcheck="false" aria-label="Tests as JSON">${esc(S.tests)}</textarea><div class="row"><button class="act" data-do="runtests">▶ Run all tests</button><button class="act gray" data-do="copy">Copy report for ChatGPT</button></div>
     ${testResult ? `<b class="${testResult.failed ? 'bad' : 'ok'}">${testResult.passed} passed · ${testResult.failed} failed</b>${testResult.results.map((t) => `<div class="card"><b class="${t.pass ? 'ok' : 'bad'}">${t.pass ? '✓' : '✗'}</b> ${esc(t.name)}${t.failures.map((f) => `<div class="muted">${esc(f)}</div>`).join('')}</div>`).join('')}` : ''}</div>`;
+  } else if (name === 'guide') {
+    p.innerHTML = head('ChatGPT workflow guide') +
+      '<div class="pad">' +
+      '<div class="card"><b>ChatGPT bridge</b><div class="muted">' + (widget ? 'Interactive widget detected. Actions can be sent back to model context.' : 'Standalone browser mode. Copy the report to bring the current state into ChatGPT.') + '</div><div class="muted">All guilds, members, messages, permissions, and bot outputs are simulated.</div></div>' +
+      '<b>Recommended loop</b><ol><li>Inspect the bot files.</li><li>Reproduce the issue with a small action.</li><li>Read every error and failed assertion.</li><li>Change the smallest possible part of the code.</li><li>Run all tests again and inspect the visible chat.</li></ol>' +
+      '<b>Workspace transfer</b><div class="muted">Export preserves source files and scenario tests in JSON. Import accepts a JSON file with a files object and optional tests string. Imported code is not run automatically.</div>' +
+      '<div class="row"><button class="act" data-do="export">Export workspace JSON</button><button class="act gray" data-do="import">Import workspace JSON</button><button class="act gray" data-do="copy">Copy full report for ChatGPT</button></div>' +
+      '<input id="workspaceImport" type="file" accept=".json,application/json" hidden>' +
+      '<b>Action examples</b><div class="card"><code>{ "type": "message", "content": "!hello" }</code></div>' +
+      '<div class="card"><code>{ "type": "slash", "command": "ping", "options": {} }</code></div>' +
+      '<div class="card"><code>{ "type": "click", "customId": "confirm" }</code></div>' +
+      '<div class="card"><code>{ "type": "select", "customId": "choice", "values": ["one"] }</code></div>' +
+      '<div class="card"><code>{ "type": "modal", "fields": { "reason": "example" } }</code></div>' +
+      '<b>Hard limits</b><ul><li>No real Discord connection, voice, or external network access.</li><li>Only APIs implemented in the fake Discord runtime are supported.</li><li>A passing simulation is not proof of real Discord compatibility.</li><li>Never add a real token, password, or API key to this workspace.</li></ul></div>';
   } else {
     const list = (title, arr, f) => `<b>${title}</b>${arr.length ? arr.map((x) => `<div class="card">${f(x)}</div>`).join('') : '<div class="muted">None</div>'}`;
     p.innerHTML = head('Logs') + `<div class="pad"><button class="act gray" data-do="copy">Copy report for ChatGPT</button>${list('Errors', R.errors, (e) => esc(e.message) + (e.stack ? `<pre>${esc(e.stack)}</pre>` : ''))}${list('Warnings', R.warnings, esc)}${list('Console', R.logs, (l) => esc(l.text))}${list('Server events', R.events, (e) => esc(e.text))}${list('Slash commands', R.commands, (c) => '/' + esc(c.name) + ' <span class="muted">' + esc(c.description) + '</span>')}${list('Roles', R.roles, (r) => `<b>${esc(r.name)}</b><div class="muted">${esc(r.permissions.join(', ') || 'no permissions')}</div>`)}<b>Last action</b><pre>${esc(JSON.stringify(S.actions[S.actions.length - 1] || {}, null, 2))}</pre></div>`;
@@ -317,10 +332,52 @@ function renderModal() {
   o.innerHTML = `<form class="modal" id="form" role="dialog" aria-label="${esc(m.title)}"><h3>${esc(m.title)}</h3>${m.inputs.map((i) => `<label>${esc(i.label)}${i.required === false ? '' : ' <span class="bad">*</span>'}</label>${i.style === 2 ? `<textarea rows="4" name="${esc(i.custom_id)}" placeholder="${esc(i.placeholder || '')}" maxlength="${Number(i.max_length) || 4000}" ${i.required === false ? '' : 'required'}>${esc(i.value || '')}</textarea>` : `<input name="${esc(i.custom_id)}" value="${esc(i.value || '')}" placeholder="${esc(i.placeholder || '')}" maxlength="${Number(i.max_length) || 4000}" ${i.required === false ? '' : 'required'}>`}`).join('')}<div class="row"><button type="button" class="act gray" data-do="cancel">Cancel</button><button class="act">Submit</button></div></form>`;
 }
 function renderAll() { document.documentElement.classList.toggle('light', S.light); if (!R.channels.some((c) => c.name === S.channel)) S.channel = 'general'; renderSide(); renderMessages(); renderPanel(); renderModal(); }
+function redactSecrets(src) {
+  return String(src).split('\n').map((line) =>
+    /token|secret|password|api[_-]?key/i.test(line) && (line.includes('=') || line.includes(':'))
+      ? line.slice(0, Math.max(line.indexOf('='), line.indexOf(':')) + 1) + ' [REDACTED]'
+      : line
+  ).join('\n');
+}
 function report() {
-  return [`Files: ${Object.keys(S.files).join(', ')}`, `Errors:\n${R.errors.map((e) => '- ' + e.message).join('\n') || 'none'}`,
-    `Chat:\n${R.messages.slice(-30).map((m) => `[#${m.channel}] ${m.author}${m.ephemeral ? ' (private)' : ''}: ${m.content || ''} ${m.embeds?.length ? JSON.stringify(m.embeds) : ''}${m.components?.length ? ' ' + JSON.stringify(m.components) : ''}`).join('\n')}`,
-    `Logs:\n${R.logs.slice(-15).map((l) => l.text).join('\n') || 'none'}`, testResult ? `Tests: ${JSON.stringify(testResult)}` : ''].join('\n').slice(0, 15000);
+  const snapshot = {
+    reportType: 'bot-lab-simulated-report',
+    channel: S.channel, actingAs: S.who,
+    files: Object.fromEntries(Object.entries(S.files).map(([name, code]) => [name, redactSecrets(code)])),
+    actions: S.actions.slice(-100),
+    state: {
+      channels: R.channels, members: R.members, roles: R.roles, commands: R.commands,
+      messages: R.messages.slice(-50), errors: R.errors, warnings: R.warnings,
+      logs: R.logs.slice(-30), events: R.events.slice(-30)
+    },
+    testResult,
+    settings: settings()
+  };
+  return JSON.stringify(snapshot, (key, value) => /token|secret|password|api[_-]?key/i.test(key) ? '[REDACTED]' : value, 2).slice(0, 45000);
+}
+function exportWorkspace() {
+  const data = { schemaVersion: 1, exportedAt: new Date().toISOString(), files: S.files, tests: S.tests, settings: settings() };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = url; a.download = 'bot-lab-workspace.json'; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  status('Workspace exported as JSON.');
+}
+async function importWorkspace(file) {
+  if (!file) return;
+  if (file.size > 350000) throw new Error('Workspace file is too large (350 KB maximum).');
+  const raw = await file.text();
+  if (raw.length > 350000) throw new Error('Workspace content is too large (350 KB maximum).');
+  const data = JSON.parse(raw), files = data.files;
+  if (!files || typeof files !== 'object' || Array.isArray(files) || !Object.keys(files).length) throw new Error('Workspace must contain a non-empty files object.');
+  if (JSON.stringify(files).length > 300000) throw new Error('Source files exceed the 300 KB runtime limit.');
+  for (const [name, code] of Object.entries(files)) {
+    if (typeof code !== 'string' || !name || name.length > 180 || name.startsWith('/') || name.includes('..')) throw new Error('Invalid file path or file contents: ' + name);
+  }
+  S.files = { ...files }; S.file = Object.keys(S.files)[0];
+  if (typeof data.tests === 'string') S.tests = data.tests;
+  S.history = []; S.ran = null; S.actions = []; testResult = null;
+  save(); renderAll(); status('Workspace imported. Run the bot and all tests to verify it.');
 }
 
 // ---------- slash command typing:  /name sub key:value ----------
@@ -363,7 +420,15 @@ $('input').addEventListener('keydown', (e) => {
 });
 $('who').addEventListener('change', (e) => { S.who = e.target.value; save(); renderAll(); });
 document.addEventListener('input', (e) => { if (e.target.id === 'code') { S.files[S.file] = e.target.value; save(); } if (e.target.id === 'tests') { S.tests = e.target.value; save(); } });
-document.addEventListener('change', (e) => { const s = e.target.closest('[data-select]'); if (s && !s.multiple && s.value) act({ type: 'select', customId: s.dataset.cid, messageId: s.dataset.mid, values: [s.value] }); });
+document.addEventListener('change', async (e) => {
+  const s = e.target.closest('[data-select]');
+  if (s && !s.multiple && s.value) { act({ type: 'select', customId: s.dataset.cid, messageId: s.dataset.mid, values: [s.value] }); return; }
+  if (e.target.id === 'workspaceImport' && e.target.files?.[0]) {
+    try { await importWorkspace(e.target.files[0]); }
+    catch (err) { status('Import failed: ' + err.message); }
+    finally { e.target.value = ''; }
+  }
+});
 document.addEventListener('submit', (e) => { e.preventDefault(); if (e.target.id === 'form') act({ type: 'modal', fields: Object.fromEntries(new FormData(e.target)), channel: R.modal.channel }); });
 // confirm(), prompt() and alert() are blocked inside ChatGPT, so none are used.
 function ask(title, done) {
@@ -407,6 +472,8 @@ document.addEventListener('click', async (e) => {
       try { testResult = await call({ files: S.files, tests, settings: settings() }); status(''); } catch (x) { status(x.message); }
       renderPanel(); break;
     }
+    case 'export': exportWorkspace(); break;
+    case 'import': $('workspaceImport')?.click(); break;
     case 'copy':
       try { await navigator.clipboard.writeText(report()); t.textContent = 'Copied ✓'; }
       catch (_) { $('overlay').hidden = false; $('overlay').innerHTML = `<div class="modal"><label>Select all and copy</label><textarea rows="12">${esc(report())}</textarea><div class="row"><button class="act" data-do="cancel">Close</button></div></div>`; }
