@@ -335,6 +335,7 @@ function renderPanel() {
     const list = (title, arr, f) => `<b>${title}</b>${arr.length ? arr.map((x) => `<div class="card">${f(x)}</div>`).join('') : '<div class="muted">None</div>'}`;
     p.innerHTML = head('Logs') + `<div class="pad"><button class="act gray" data-do="copy">Copy report for ChatGPT</button>${list('Errors', R.errors, (e) => esc(e.message) + (e.stack ? `<pre>${esc(e.stack)}</pre>` : ''))}${list('Warnings', R.warnings, esc)}${list('Console', R.logs, (l) => esc(l.text))}${list('Server events', R.events, (e) => esc(e.text))}${list('Slash commands', R.commands, (c) => '/' + esc(c.name) + ' <span class="muted">' + esc(c.description) + '</span>')}${list('Roles', R.roles, (r) => `<b>${esc(r.name)}</b><div class="muted">${esc(r.permissions.join(', ') || 'no permissions')}</div>`)}<b>Last action</b><pre>${esc(JSON.stringify(S.actions[S.actions.length - 1] || {}, null, 2))}</pre></div>`;
   }
+  if (name === 'code') updateLineNumbers();
 }
 function highlightCode(src) {
   const keywords = new Set('const let var function return if else for while do switch case break continue try catch finally throw new class extends static async await import export default from as of in instanceof typeof void delete this super null undefined true false require'.split(' '));
@@ -411,7 +412,7 @@ function renderModal() {
   o.hidden = false;
   o.innerHTML = `<form class="modal" id="form" role="dialog" aria-label="${esc(m.title)}"><h3>${esc(m.title)}</h3>${m.inputs.map((i) => `<label>${esc(i.label)}${i.required === false ? '' : ' <span class="bad">*</span>'}</label>${i.style === 2 ? `<textarea rows="4" name="${esc(i.custom_id)}" placeholder="${esc(i.placeholder || '')}" maxlength="${Number(i.max_length) || 4000}" ${i.required === false ? '' : 'required'}>${esc(i.value || '')}</textarea>` : `<input name="${esc(i.custom_id)}" value="${esc(i.value || '')}" placeholder="${esc(i.placeholder || '')}" maxlength="${Number(i.max_length) || 4000}" ${i.required === false ? '' : 'required'}>`}`).join('')}<div class="row"><button type="button" class="act gray" data-do="cancel">Cancel</button><button class="act">Submit</button></div></form>`;
 }
-function renderAll() { document.documentElement.classList.toggle('light', S.light); if (!R.channels.some((c) => c.name === S.channel)) S.channel = 'general'; renderSide(); renderMessages(); renderPanel(); updateLineNumbers(); renderModal(); }
+function renderAll() { document.documentElement.classList.toggle('light', S.light); if (!R.channels.some((c) => c.name === S.channel)) S.channel = 'general'; renderSide(); renderMessages(); renderPanel(); renderModal(); }
 function redactSecrets(src) {
   return String(src).split('\n').map((line) =>
     /token|secret|password|api[_-]?key/i.test(line) && (line.includes('=') || line.includes(':'))
