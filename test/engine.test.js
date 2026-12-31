@@ -56,7 +56,7 @@ test('simulated members support permissionsIn and deferred command replies', asy
     "  await i.editReply({ content: hasManageMessages ? 'ManageMessages available' : 'Missing ManageMessages' });",
     "});",
     "client.login('SIMULATOR_ONLY');"
-  ].join('\\n');
+  ].join('\n');
   const result = await runTests({ 'index.js': code }, [{
     name: 'deferred channel permission check completes',
     actions: [{ type: 'slash', command: 'permissioncheck', user: 'mod', channel: 'general' }],
@@ -67,7 +67,7 @@ test('simulated members support permissionsIn and deferred command replies', asy
     0,
     result.results.filter((item) => !item.pass)
       .map((item) => item.name + ': ' + item.failures.join('; '))
-      .join('\\n')
+      .join('\n')
   );
   assert.equal(result.passed, 1);
 });
@@ -82,7 +82,7 @@ client.once('ready', async () => {
 });
 client.login('SIMULATOR_ONLY');`;
   const result = await run({ files: { 'index.js': code }, actions: [] });
-  assert.equal(result.errors.length, 0, result.errors.map((e) => e.message).join('\\n'));
+  assert.equal(result.errors.length, 0, result.errors.map((e) => e.message).join('\n'));
   assert.ok(result.messages.some((m) => String(m.content || '').includes('mock-api.invalid/nekos-best/neko.png')));
 });
 
@@ -95,6 +95,6 @@ client.once('ready', async () => {
 });
 client.login('SIMULATOR_ONLY');`;
   const result = await run({ files: { 'index.js': code }, actions: [] });
-  assert.equal(result.errors.length, 0, result.errors.map((e) => e.message).join('\\n'));
+  assert.equal(result.errors.length, 0, result.errors.map((e) => e.message).join('\n'));
   assert.ok(result.messages.some((m) => String(m.content || '').includes('External network is disabled')));
 });
