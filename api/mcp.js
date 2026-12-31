@@ -1,0 +1,106 @@
+// Stateless MCP server (streamable HTTP, JSON responses).
+const fs = require('fs');
+const path = require('path');
+const { run, runTests, textOf } = require('../lib/engine');
+const { screenshot } = require('../lib/screenshot');
+const { DEMO, TESTS } = require('../lib/demo');
+
+const UI_URI = 'ui://bot-lab/view-v2.html';
+const LOOP = `Fix loop: 1) write the bot and a test list; 2) run_tests; 3) read every failure; 4) screenshot_bot to check looks; 5) edit the code; 6) rerun ALL tests. Repeat until everything passes. After 8 rounds on the same problem, stop and explain it. Never weaken a test to make it pass. Never ask for a real bot token. Tell the user that a simulator pass is not proof it works on real Discord.`;
+const GUIDE = `Discord Bot Lab runs discord.js v14 style bots in a sandbox with a fake server. Nothing touches real Discord.
+files: {"index.js": "..."} plus optional other .js/.json files. Call client.login(). Only discord.js, path, fs (virtual), events, dotenv. No network, database or other npm packages; keep data in memory.
+Members: owner, admin (Administrator), mod (Moderator), alice and bob (Member). Channels: general, bot-commands, moderation-log. Register slash commands in the ready event.
+actions (run in order, "user" defaults to alice, "channel" to general):
+{"type":"message","content":"!hi"} {"type":"slash","command":"purge","options":{"count":2},"subcommand":"x"} {"type":"autocomplete","command":"c","options":{"q":"a"},"focused":"q"}
+{"type":"click","customId":"open"} {"type":"select","customId":"pick","values":["a"]} {"type":"modal","fields":{"issue":"text"}} {"type":"react","emoji":"👍"} {"type":"join","user":"carol"} {"type":"leave","user":"bob"} {"type":"wait","ms":60000}
+tests: [{"name":"..","actions":[..],"expect":{"contains":"..","notContains":"..","ephemeral":true,"hasComponent":"id","modal":"id","event":"Banned bob","noReply":true,"error":"3000ms","noErrors":true}}] - expect checks what the LAST action produced.
+settings (optional): {"botName":"..","channels":["tickets"],"roles":["VIP"],"botPermissions":["ManageMessages"],"env":{"PREFIX":"?"}}
+Not simulated: voice, Python, databases, webhooks, real rate limits, permission overwrites.
+${LOOP}
+Example bot:
+${DEMO}
+Example tests: ${JSON.stringify(TESTS.slice(0, 3))}`;
+
+const files = { type: 'object', description: 'Map of file path to source code, e.g. {"index.js": "..."}', additionalProperties: { type: 'string' } };
+const actions = { type: 'array', description: 'Simulated user actions, see get_lab_guide', items: { type: 'object' } };
+const settings = { type: 'object' };
+const schema = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
+const readOnly = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
+const tools = [
+  { name: 'get_lab_guide', title: 'Read the lab guide', description: 'Call this first. Explains supported discord.js features, action and test formats, and the test-fix loop.', inputSchema: schema({}) },
+  { name: 'run_bot', title: 'Run bot', description: 'Run Discord bot code against simulated users and return the replies, errors and console logs.', inputSchema: schema({ files, actions, settings }, ['files']) },
+  { name: 'run_tests', title: 'Run bot tests', description: 'Run a list of test scenarios against the bot code and report pass or fail with reasons.', inputSchema: schema({ files, tests: { type: 'array', items: { type: 'object' } }, settings }, ['files', 'tests']) },
+  { name: 'screenshot_bot', title: 'Screenshot the chat', description: 'Run the actions and return a PNG picture of the chat so you can check how the replies look.', inputSchema: schema({ files, actions, settings, channel: { type: 'string' }, width: { type: 'integer', minimum: 360, maximum: 1000 } }, ['files']) },
+  { name: 'open_bot_lab', title: 'Open Bot Lab', description: 'Show the interactive Discord-style simulator to the user with this bot and these actions.', inputSchema: schema({ files, actions, settings }, ['files']), _meta: { ui: { resourceUri: UI_URI }, 'openai/outputTemplate': UI_URI } },
+].map((t) => ({ annotations: readOnly, ...t }));
+
+function transcript(r) {
+  const lines = r.messages.map((m) => `[#${m.channel}] ${m.author}${m.bot ? ' (app)' : ''}${m.ephemeral ? ` (only ${m.visibleTo})` : ''}${m.deleted ? ' (deleted)' : ''}: ${textOf(m).replace(/\n/g, ' / ')}`);
+  return [
+    r.errors.length ? `ERRORS:\n${r.errors.map((e) => `- action ${e.actionIndex}: ${e.message}`).join('\n')}` : 'No errors.',
+    `CHAT:\n${lines.join('\n') || '(empty)'}`,
+    r.modal ? `OPEN MODAL: ${r.modal.customId} (${r.modal.inputs.map((i) => i.custom_id).join(', ')})` : '',
+    r.events.length ? `EVENTS: ${r.events.map((e) => e.text).join('; ')}` : '',
+    r.logs.length ? `LOGS:\n${r.logs.slice(-20).map((l) => l.text).join('\n')}` : '',
+    r.warnings.length ? `WARNINGS: ${r.warnings.join('; ')}` : '',
+    `COMMANDS: ${r.commands.map((c) => '/' + c.name).join(' ') || 'none'}`,
+  ].filter(Boolean).join('\n').slice(0, 20000);
+}
+const say = (text, structuredContent) => ({ content: [{ type: 'text', text }], ...(structuredContent ? { structuredContent } : {}) });
+
+async function callTool(name, a = {}) {
+  if (name === 'get_lab_guide') return say(GUIDE);
+  if (name === 'run_bot' || name === 'open_bot_lab') { const r = await run(a); return say(transcript(r), r); }
+  if (name === 'run_tests') {
+    const r = await runTests(a.files, a.tests, a.settings);
+    return say(`${r.passed} passed, ${r.failed} failed\n` + r.results.map((t) => `${t.pass ? 'PASS' : 'FAIL'} ${t.name}${t.failures.map((f) => '\n   ' + f).join('')}`).join('\n'), r);
+  }
+  if (name === 'screenshot_bot') {
+    const r = await run(a);
+    const png = await screenshot(r, { width: a.width, channel: a.channel });
+    return { content: [{ type: 'image', data: png.toString('base64'), mimeType: 'image/png' }, { type: 'text', text: 'Approximate rendering (emoji show as □). If you cannot see the image, say so and use this transcript:\n' + transcript(r) }] };
+  }
+  throw Object.assign(new Error('Unknown tool: ' + name), { code: -32602 });
+}
+
+const uiHtml = () => fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+
+async function handle(msg) {
+  const p = msg.params || {};
+  switch (msg.method) {
+    case 'initialize':
+      return { protocolVersion: p.protocolVersion || '2025-06-18', capabilities: { tools: {}, resources: {} }, serverInfo: { name: 'discord-bot-lab', version: '2.0.0' }, instructions: 'Test Discord bot code in a simulator. Call get_lab_guide first. ' + LOOP };
+    case 'ping': return {};
+    case 'tools/list': return { tools };
+    case 'tools/call':
+      try { return await callTool(p.name, p.arguments); }
+      catch (e) { if (e.code) throw e; return { isError: true, content: [{ type: 'text', text: e.message }] }; }
+    case 'resources/list': return { resources: [{ uri: UI_URI, name: 'Bot Lab', mimeType: 'text/html;profile=mcp-app' }] };
+    case 'resources/templates/list': return { resourceTemplates: [] };
+    case 'resources/read':
+      if (p.uri !== UI_URI) throw Object.assign(new Error('Unknown resource'), { code: -32002 });
+      return { contents: [{ uri: UI_URI, mimeType: 'text/html;profile=mcp-app', text: uiHtml(), _meta: { ui: { prefersBorder: true, csp: { connectDomains: [], resourceDomains: [] } } } }] };
+    default: throw Object.assign(new Error('Method not found'), { code: -32601 });
+  }
+}
+
+module.exports = async function handler(req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, Mcp-Session-Id, Mcp-Protocol-Version, Authorization');
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.method === 'OPTIONS') return res.status(204).end();
+  if (req.method !== 'POST') return res.status(405).json({ error: 'This is an MCP endpoint. Send JSON-RPC with POST.' });
+  let body;
+  try { body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body; } catch (_) { body = null; }
+  if (!body || typeof body !== 'object') return res.status(400).json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
+  const batch = Array.isArray(body);
+  const out = [];
+  for (const msg of (batch ? body : [body]).slice(0, 10)) {
+    if (!msg || msg.id === undefined || !msg.method) continue; // notifications need no reply
+    try { out.push({ jsonrpc: '2.0', id: msg.id, result: await handle(msg) }); }
+    catch (e) { out.push({ jsonrpc: '2.0', id: msg.id, error: { code: e.code || -32603, message: e.message } }); }
+  }
+  if (!out.length) return res.status(202).end();
+  res.status(200).json(batch ? out : out[0]);
+};
