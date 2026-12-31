@@ -328,7 +328,7 @@ function renderPanel() {
       '<input id="sourceImport" type="file" accept=".js,.json,text/javascript,application/json" multiple hidden>' +
       '<div class="card"><b>Offline API fixtures</b><div class="muted">Use fetch() in bot code with deterministic mock GET responses for nekos.best, waifu.pics, and Jikan. Unknown URLs and non-GET requests are blocked inside the sandbox.</div></div>' +
       '<div class="card"><b>Live public API quick checks</b><div class="muted">Real read-only GET requests to a fixed allowlist, separate from the offline bot sandbox.</div>' +
-      '<div class="row"><button class="act" data-do="tryapi" data-provider="nekos-best">Try Neko API</button><button class="act gray" data-do="tryapi" data-provider="waifu-pics">Try Waifu API</button><button class="act gray" data-do="tryapi" data-provider="jikan">Try Jikan API</button></div>' +
+      '<div class="row"><button class="act" data-do="tryapi" data-provider="nekos-best-neko">Try Neko API</button><button class="act gray" data-do="tryapi" data-provider="nekos-best-waifu">Try Waifu API</button><button class="act gray" data-do="tryapi" data-provider="nekos-best-kitsune">Try Kitsune API</button></div>' +
       '<pre id="apiResult" class="card" aria-live="polite">Choose an API above to test a live public GET request.</pre></div>' +
       '<b>Action examples</b><div class="card"><code>{ "type": "message", "content": "!hello" }</code></div>' +
       '<div class="card"><code>{ "type": "slash", "command": "ping", "options": {} }</code></div>' +
@@ -492,7 +492,7 @@ async function importSourceFiles(list) {
 }
 async function tryPublicApi(provider, button) {
   const output = $('apiResult');
-  const allowed = ['nekos-best', 'waifu-pics', 'jikan'];
+  const allowed = ['nekos-best-neko', 'nekos-best-waifu', 'nekos-best-kitsune'];
   if (!allowed.includes(provider)) return status('Unknown API provider.');
   if (button) button.disabled = true;
   if (output) output.textContent = 'Requesting live public API…';

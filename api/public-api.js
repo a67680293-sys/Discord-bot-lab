@@ -1,8 +1,8 @@
 // Curated public API smoke tests. Never accepts arbitrary URLs or request methods.
 const PROVIDERS = {
-  'nekos-best': { url: 'https://nekos.best/api/v2/neko', label: 'nekos.best / neko' },
-  'waifu-pics': { url: 'https://api.waifu.pics/sfw/neko', label: 'waifu.pics / sfw/neko' },
-  jikan: { url: 'https://api.jikan.moe/v4/random/anime', label: 'Jikan / random anime' }
+  'nekos-best-neko': { url: 'https://nekos.best/api/v2/neko', label: 'nekos.best / neko' },
+  'nekos-best-waifu': { url: 'https://nekos.best/api/v2/waifu', label: 'nekos.best / waifu' },
+  'nekos-best-kitsune': { url: 'https://nekos.best/api/v2/kitsune', label: 'nekos.best / kitsune' }
 };
 const MAX_BODY_BYTES = 500000;
 
@@ -12,7 +12,7 @@ module.exports = async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ ok: false, error: 'Only GET is supported.' });
   const provider = typeof req.query?.provider === 'string' ? req.query.provider : '';
   const target = PROVIDERS[provider];
-  if (!target) return res.status(400).json({ ok: false, error: 'Unknown provider. Choose nekos-best, waifu-pics, or jikan.' });
+  if (!target) return res.status(400).json({ ok: false, error: 'Unknown provider. Choose nekos-best-neko, nekos-best-waifu, or nekos-best-kitsune.' });
   try {
     const response = await fetch(target.url, { method: 'GET', headers: { Accept: 'application/json', 'User-Agent': 'Discord-Bot-Lab-API-Check/1.0' }, redirect: 'manual', signal: AbortSignal.timeout(5000) });
     if (response.status >= 300 && response.status < 400) return res.status(502).json({ ok: false, provider, error: 'The public API returned a redirect; redirects are blocked for safety.' });

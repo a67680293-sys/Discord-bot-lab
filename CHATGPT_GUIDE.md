@@ -93,4 +93,4 @@ These responses are fixture data using `mock-api.invalid` URLs, not live API res
 
 
 ## Live API quick checks
-The AI Guide panel has a live API checker for three fixed public GET endpoints (nekos.best neko, waifu.pics SFW neko, Jikan random anime). The server endpoint accepts only a provider name, never a URL, blocks redirects, times out after five seconds, and caps JSON responses at 500 KB. This is separate from sandbox execution; bot code still uses offline deterministic fixtures and cannot access the open internet.
+The AI Guide panel has a live API checker for three fixed public GET endpoints (nekos.best neko, waifu, and kitsune). The server endpoint accepts only a provider name, never a URL, blocks redirects, times out after five seconds, and caps JSON responses at 500 KB. This is separate from sandbox execution; bot code still uses offline deterministic fixtures and cannot access the open internet.
