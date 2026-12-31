@@ -1,1 +1,1 @@
-GitHub Actions workflows for Bot Lab CI.
+GitHub Actions workflow files are not configured yet. The connected GitHub integration could not write to `.github/workflows`. Run `npm install && npm test` in a clean Node.js 22 environment until workflow permissions are available.
