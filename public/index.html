@@ -314,7 +314,7 @@ function renderPanel() {
       '<div class="card"><b>ChatGPT bridge</b><div class="muted">' + (widget ? 'Interactive widget detected. Actions can be sent back to model context.' : 'Standalone browser mode. Copy the report to bring the current state into ChatGPT.') + '</div><div class="muted">All guilds, members, messages, permissions, and bot outputs are simulated.</div></div>' +
       '<b>Recommended loop</b><ol><li>Inspect the bot files.</li><li>Reproduce the issue with a small action.</li><li>Read every error and failed assertion.</li><li>Change the smallest possible part of the code.</li><li>Run all tests again and inspect the visible chat.</li></ol>' +
       '<b>Workspace transfer</b><div class="muted">Export preserves source files and scenario tests in JSON. Import accepts a JSON file with a files object and optional tests string. Imported code is not run automatically.</div>' +
-      '<div class="row"><button class="act" data-do="export">Export workspace JSON</button><button class="act gray" data-do="import">Import workspace JSON</button><button class="act gray" data-do="copy">Copy full report for ChatGPT</button></div>' +
+      '<div class="row"><button class="act" data-do="export">Export workspace JSON</button><button class="act gray" data-do="import">Import workspace JSON</button><button class="act gray" data-do="pasteimport">Paste files JSON</button><button class="act gray" data-do="copy">Copy full report for ChatGPT</button></div>' +
       '<input id="workspaceImport" type="file" accept=".json,application/json" hidden>' +
       '<b>Action examples</b><div class="card"><code>{ "type": "message", "content": "!hello" }</code></div>' +
       '<div class="card"><code>{ "type": "slash", "command": "ping", "options": {} }</code></div>' +
@@ -367,21 +367,36 @@ function exportWorkspace() {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   status('Workspace exported as JSON.');
 }
+function applyWorkspace(data) {
+  const isWorkspace = data && typeof data === 'object' && data.files && typeof data.files === 'object' && !Array.isArray(data.files);
+  const files = isWorkspace ? data.files : data;
+  if (!files || typeof files !== 'object' || Array.isArray(files) || !Object.keys(files).length) throw new Error('Paste/import a non-empty file map or workspace JSON.');
+  if (JSON.stringify(files).length > 300000) throw new Error('Source files exceed the 300 KB runtime limit.');
+  for (const [name, source] of Object.entries(files)) {
+    if (typeof source !== 'string' || !name || name.length > 180 || name.startsWith('/') || name.includes('..')) throw new Error('Invalid file path or file contents: ' + name);
+  }
+  S.files = { ...files }; S.file = Object.keys(S.files)[0];
+  if (isWorkspace && typeof data.tests === 'string') S.tests = data.tests;
+  if (isWorkspace && data.settings && typeof data.settings === 'object' && !Array.isArray(data.settings)) S.settings = data.settings;
+  S.channels = []; S.who = 'alice'; S.channel = 'general';
+  S.history = []; S.ran = null; S.actions = []; testResult = null;
+  save(); renderAll(); status('Workspace imported. Run the bot and all tests to verify it.');
+}
 async function importWorkspace(file) {
   if (!file) return;
   if (file.size > 350000) throw new Error('Workspace file is too large (350 KB maximum).');
   const raw = await file.text();
   if (raw.length > 350000) throw new Error('Workspace content is too large (350 KB maximum).');
-  const data = JSON.parse(raw), files = data.files;
-  if (!files || typeof files !== 'object' || Array.isArray(files) || !Object.keys(files).length) throw new Error('Workspace must contain a non-empty files object.');
-  if (JSON.stringify(files).length > 300000) throw new Error('Source files exceed the 300 KB runtime limit.');
-  for (const [name, code] of Object.entries(files)) {
-    if (typeof code !== 'string' || !name || name.length > 180 || name.startsWith('/') || name.includes('..')) throw new Error('Invalid file path or file contents: ' + name);
-  }
-  S.files = { ...files }; S.file = Object.keys(S.files)[0];
-  if (typeof data.tests === 'string') S.tests = data.tests;
-  S.history = []; S.ran = null; S.actions = []; testResult = null;
-  save(); renderAll(); status('Workspace imported. Run the bot and all tests to verify it.');
+  applyWorkspace(JSON.parse(raw));
+}
+function showPasteImport() {
+  const o = $('overlay'); o.hidden = false;
+  o.innerHTML = '<div class="modal"><h3>Paste multiple files</h3><div class="muted">Paste a JSON file map such as {"index.js":"...","commands/ping.js":"..."} or an exported workspace. Code will not run until you press Run code.</div><textarea id="pasteWorkspace" rows="14" spellcheck="false" aria-label="Paste multi-file JSON" placeholder="{ &quot;index.js&quot;: &quot;...&quot; }"></textarea><div class="row"><button type="button" class="act gray" data-do="cancel">Cancel</button><button type="button" class="act" data-do="applypaste">Import files</button></div></div>';
+}
+function applyPastedWorkspace() {
+  const data = JSON.parse($('pasteWorkspace').value);
+  applyWorkspace(data);
+  $('overlay').hidden = true; $('overlay').innerHTML = '';
 }
 
 // ---------- slash command typing:  /name sub key:value ----------
@@ -478,6 +493,11 @@ document.addEventListener('click', async (e) => {
     }
     case 'export': exportWorkspace(); break;
     case 'import': $('workspaceImport')?.click(); break;
+    case 'pasteimport': showPasteImport(); break;
+    case 'applypaste':
+      try { applyPastedWorkspace(); }
+      catch (err) { status('Paste import failed: ' + err.message); }
+      break;
     case 'copy':
       try { await navigator.clipboard.writeText(report()); t.textContent = 'Copied ✓'; }
       catch (_) { $('overlay').hidden = false; $('overlay').innerHTML = `<div class="modal"><label>Select all and copy</label><textarea rows="12">${esc(report())}</textarea><div class="row"><button class="act" data-do="cancel">Close</button></div></div>`; }
