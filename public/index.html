@@ -169,7 +169,9 @@ client.login(process.env.DISCORD_TOKEN);
 `;
 const STARTER_TESTS = JSON.stringify([
   { name: '/ping replies', actions: [{ type: 'slash', command: 'ping' }], expect: { contains: 'Pong' } },
-  { name: '!hello greets', actions: [{ type: 'message', content: '!hello' }], expect: { contains: 'Hello' } },
+  { name: '!hello greets', actions: [{ type: 'message', content: '!hello' }], expect: { contains: 'Hello **alice**' } },
+  { name: 'unknown prefix is ignored', actions: [{ type: 'message', content: '!not-a-command' }], expect: { noReply: true } },
+  { name: 'repeated ping remains responsive', actions: [{ type: 'slash', command: 'ping' }, { type: 'slash', command: 'ping' }], expect: { contains: 'Pong' } },
 ], null, 2);
 
 const S = Object.assign({ files: { 'index.js': STARTER }, file: 'index.js', actions: [], who: 'alice', channel: 'general', channels: [], tests: STARTER_TESTS, history: [], light: false, settings: {} }, store.get() || {});
