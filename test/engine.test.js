@@ -142,3 +142,32 @@ test('public API route fetches only the fixed allow-listed Neko endpoint', async
     assert.deepEqual(res.body.data, { results: [{ url: 'mock' }] });
   } finally { global.fetch = originalFetch; }
 });
+
+test('public API route blocks redirects and oversized bodies', async () => {
+  const handler = require('../api/public-api');
+  const originalFetch = global.fetch;
+  const res = { code: 200, body: null, headers: {}, setHeader(k, v) { this.headers[k] = v; return this; }, status(n) { this.code = n; return this; }, json(v) { this.body = v; return this; } };
+  try {
+    global.fetch = async () => ({ ok: false, status: 302, headers: { get: () => null }, text: async () => '' });
+    await handler({ method: 'GET', query: { provider: 'nekos-best' } }, res);
+    assert.equal(res.code, 502);
+    assert.match(res.body.error, /redirect/i);
+    res.code = 200; res.body = null;
+    global.fetch = async () => ({ ok: true, status: 200, headers: { get: () => '600000' }, text: async () => { throw new Error('should not read oversized body'); } });
+    await handler({ method: 'GET', query: { provider: 'nekos-best' } }, res);
+    assert.equal(res.code, 502);
+    assert.match(res.body.error, /500 KB/i);
+  } finally { global.fetch = originalFetch; }
+});
+
+test('public API route rejects non-JSON upstream responses', async () => {
+  const handler = require('../api/public-api');
+  const originalFetch = global.fetch;
+  global.fetch = async () => ({ ok: true, status: 200, headers: { get: () => '2' }, text: async () => 'no' });
+  const res = { code: 200, body: null, headers: {}, setHeader(k, v) { this.headers[k] = v; return this; }, status(n) { this.code = n; return this; }, json(v) { this.body = v; return this; } };
+  try {
+    await handler({ method: 'GET', query: { provider: 'nekos-best' } }, res);
+    assert.equal(res.code, 502);
+    assert.match(res.body.error, /valid JSON/i);
+  } finally { global.fetch = originalFetch; }
+});
