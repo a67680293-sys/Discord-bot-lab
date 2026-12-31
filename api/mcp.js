@@ -30,6 +30,8 @@ const tools = [
   { name: 'get_lab_guide', title: 'Read the lab guide', description: 'Call this first. Explains supported discord.js features, action and test formats, and the test-fix loop.', inputSchema: schema({}) },
   { name: 'run_bot', title: 'Run bot', description: 'Run Discord bot code against simulated users and return the replies, errors and console logs.', inputSchema: schema({ files, actions, settings }, ['files']) },
   { name: 'run_tests', title: 'Run bot tests', description: 'Run a list of test scenarios against the bot code and report pass or fail with reasons.', inputSchema: schema({ files, tests: { type: 'array', items: { type: 'object' } }, settings }, ['files', 'tests']) },
+  { name: 'validate_bot_files', title: 'Validate bot workspace', description: 'Boot the bot with no user actions to catch syntax, startup, command-registration, and runtime errors before editing further.', inputSchema: schema({ files, settings }, ['files']) },
+  { name: 'compare_bot_runs', title: 'Compare before and after', description: 'Run two versions of a bot against the same simulated actions and return structured output/state differences.', inputSchema: schema({ beforeFiles: files, afterFiles: files, actions, settings }, ['beforeFiles', 'afterFiles']) },
   { name: 'screenshot_bot', title: 'Screenshot the chat', description: 'Run the actions and return a PNG picture of the chat so you can check how the replies look.', inputSchema: schema({ files, actions, settings, channel: { type: 'string' }, width: { type: 'integer', minimum: 360, maximum: 1000 } }, ['files']) },
   { name: 'open_bot_lab', title: 'Open Bot Lab', description: 'Show the interactive Discord-style simulator to the user with this bot and these actions.', inputSchema: schema({ files, actions, settings }, ['files']), _meta: { ui: { resourceUri: UI_URI }, 'openai/outputTemplate': UI_URI } },
 ].map((t) => ({ annotations: readOnly, ...t }));
@@ -54,6 +56,28 @@ async function callTool(name, a = {}) {
   if (name === 'run_tests') {
     const r = await runTests(a.files, a.tests, a.settings);
     return say(`${r.passed} passed, ${r.failed} failed\n` + r.results.map((t) => `${t.pass ? 'PASS' : 'FAIL'} ${t.name}${t.failures.map((f) => '\n   ' + f).join('')}`).join('\n'), r);
+  }
+  if (name === 'validate_bot_files') {
+    const r = await run({ files: a.files, actions: [], settings: a.settings });
+    return say('Workspace validation\\n' + transcript(r), r);
+  }
+  if (name === 'compare_bot_runs') {
+    const actions = Array.isArray(a.actions) ? a.actions : [];
+    const beforeRun = await run({ files: a.beforeFiles, actions, settings: a.settings });
+    const afterRun = await run({ files: a.afterFiles, actions, settings: a.settings });
+    const summarize = (r) => ({
+      ok: r.ok,
+      messages: r.messages.filter((m) => !m.deleted).map((m) => ({
+        id: m.id, channel: m.channel, author: m.author, bot: m.bot,
+        ephemeral: m.ephemeral, visibleTo: m.visibleTo, content: textOf(m),
+        embeds: m.embeds || [], components: m.components || [], reactions: m.reactions || []
+      })),
+      channels: r.channels, roles: r.roles, members: r.members, commands: r.commands,
+      errors: r.errors, warnings: r.warnings, logs: r.logs, events: r.events
+    });
+    const before = summarize(beforeRun), after = summarize(afterRun);
+    const changed = JSON.stringify(before) === JSON.stringify(after) ? [] : ['Simulated output or state differs between versions.'];
+    return say('BEFORE\\n' + transcript(beforeRun) + '\\n\\nAFTER\\n' + transcript(afterRun) + '\\n\\nDIFF\\n' + (changed.join('\\n') || 'No differences detected.'), { before, after, changed });
   }
   if (name === 'screenshot_bot') {
     const r = await run(a);
