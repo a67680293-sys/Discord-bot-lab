@@ -3,12 +3,17 @@
   "version": "1.0.0",
   "private": true,
   "type": "commonjs",
-  "engines": { "node": "22.x" },
+  "engines": {
+    "node": "22.x"
+  },
   "dependencies": {
     "quickjs-emscripten-core": "0.31.0",
     "@jitl/quickjs-singlefile-cjs-release-sync": "0.31.0",
     "satori": "0.10.14",
     "@resvg/resvg-wasm": "2.6.2",
     "@fontsource/inter": "5.0.18"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
   }
 }
