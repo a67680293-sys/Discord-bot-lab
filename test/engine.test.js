@@ -98,3 +98,47 @@ client.login('SIMULATOR_ONLY');`;
   assert.equal(result.errors.length, 0, result.errors.map((e) => e.message).join('\n'));
   assert.ok(result.messages.some((m) => String(m.content || '').includes('External network is disabled')));
 });
+
+test('public API route rejects arbitrary providers without making a request', async () => {
+  const handler = require('../api/public-api');
+  const originalFetch = global.fetch;
+  global.fetch = async () => { throw new Error('fetch should not be called for invalid providers'); };
+  const res = { code: 200, body: null, headers: {}, setHeader(k, v) { this.headers[k] = v; return this; }, status(n) { this.code = n; return this; }, json(v) { this.body = v; return this; } };
+  try {
+    await handler({ method: 'GET', query: { provider: 'http://127.0.0.1' } }, res);
+    assert.equal(res.code, 400);
+    assert.equal(res.body.ok, false);
+  } finally { global.fetch = originalFetch; }
+});
+
+test('public API route blocks non-GET methods', async () => {
+  const handler = require('../api/public-api');
+  const originalFetch = global.fetch;
+  global.fetch = async () => { throw new Error('fetch should not be called for POST'); };
+  const res = { code: 200, body: null, headers: {}, setHeader(k, v) { this.headers[k] = v; return this; }, status(n) { this.code = n; return this; }, json(v) { this.body = v; return this; } };
+  try {
+    await handler({ method: 'POST', query: { provider: 'nekos-best' } }, res);
+    assert.equal(res.code, 405);
+    assert.equal(res.body.ok, false);
+  } finally { global.fetch = originalFetch; }
+});
+
+test('public API route fetches only the fixed allow-listed Neko endpoint', async () => {
+  const handler = require('../api/public-api');
+  const originalFetch = global.fetch;
+  let requested;
+  global.fetch = async (url, options) => {
+    requested = { url, options };
+    return { ok: true, status: 200, headers: { get: (name) => name === 'content-length' ? '20' : 'application/json' }, text: async () => '{"results":[{"url":"mock"}]}' };
+  };
+  const res = { code: 200, body: null, headers: {}, setHeader(k, v) { this.headers[k] = v; return this; }, status(n) { this.code = n; return this; }, json(v) { this.body = v; return this; } };
+  try {
+    await handler({ method: 'GET', query: { provider: 'nekos-best' } }, res);
+    assert.equal(requested.url, 'https://nekos.best/api/v2/neko');
+    assert.equal(requested.options.method, 'GET');
+    assert.equal(requested.options.redirect, 'manual');
+    assert.equal(res.code, 200);
+    assert.equal(res.body.mode, 'live');
+    assert.deepEqual(res.body.data, { results: [{ url: 'mock' }] });
+  } finally { global.fetch = originalFetch; }
+});
