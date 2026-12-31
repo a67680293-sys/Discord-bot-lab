@@ -3,7 +3,7 @@
 Runs Discord.js-style bot code in a QuickJS sandbox against a fake Discord server. No real token and no real Discord connection.
 
 - Web app: https://discord-bot-lab-simulator.vercel.app/
-- MCP endpoint: `/api/mcp` (tools: `get_lab_guide`, `run_bot`, `run_tests`, `screenshot_bot`, `open_bot_lab`)
+- MCP endpoint: `/api/mcp` (tools: `get_lab_guide`, `validate_bot_files`, `run_bot`, `run_tests`, `compare_bot_runs`, `screenshot_bot`, `open_bot_lab`)
 - Health: https://discord-bot-lab-simulator.vercel.app/api/health
 - ChatGPT operating guide: [CHATGPT_GUIDE.md](CHATGPT_GUIDE.md)
 - Progress and known gaps: [PROGRESS.md](PROGRESS.md)
@@ -16,7 +16,7 @@ npm install
 npm test
 ```
 
-GitHub Actions runs the same test suite on pushes and pull requests to `main`.
+The test suite includes the built-in demo regression scenarios and input-validation checks. It has not yet been executed in a clean Node 22 environment in this session.
 
 ## Limits and safety
 
