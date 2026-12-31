@@ -80,7 +80,10 @@ hr{border:0;border-top:1px solid var(--muted);opacity:.4;margin:8px 0}
 .pad{flex:1;overflow:auto;padding:12px;min-height:0;display:flex;flex-direction:column;gap:8px}
 .files{display:flex;flex-wrap:wrap;gap:4px}
 textarea{width:100%;background:var(--code);border:1px solid var(--line);border-radius:6px;padding:10px;font:13px/1.45 ui-monospace,Consolas,monospace;resize:vertical;tab-size:2}
-#code{flex:1;min-height:280px;white-space:pre}
+.editor{display:flex;flex:1;min-height:280px;overflow:hidden;border:1px solid var(--line);border-radius:6px;background:var(--code)}
+.line-numbers{margin:0;padding:10px 8px;min-width:36px;max-width:54px;overflow:hidden;color:var(--muted);font:13px/1.45 ui-monospace,Consolas,monospace;text-align:right;white-space:pre;user-select:none;border-right:1px solid var(--line)}
+#code{flex:1;min-width:0;min-height:280px;width:100%;border:0;border-radius:0;resize:vertical;white-space:pre;tab-size:2}
+.diff{max-height:55vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--code);padding:10px;border-radius:6px}
 .act{background:var(--brand);color:#fff;border-radius:6px;padding:8px 14px;font-weight:600}
 .act.gray{background:#4e5058}
 .card{background:var(--chat);border-radius:8px;padding:10px;overflow-wrap:anywhere}
@@ -302,8 +305,8 @@ function renderPanel() {
     p.innerHTML = head('Members') + `<div class="pad">${R.members.map((m) => `<div class="member">${avatar(m.name, m.bot)}<div><div class="name">${esc(m.name)}${m.bot ? '<span class="tag">APP</span>' : ''}</div><div class="muted">${esc(m.roles.join(', '))}</div></div></div>`).join('')}</div>`;
   } else if (name === 'code') {
     p.innerHTML = head('Bot code') + `<div class="pad"><div class="files">${Object.keys(S.files).map((f) => `<button class="tool ${f === S.file ? 'on' : ''}" data-do="file" data-name="${esc(f)}">${esc(f)}</button>`).join('')}<button class="tool" data-do="addfile">＋ file</button>${S.file !== 'index.js' ? '<button class="tool" data-do="delfile">Delete file</button>' : ''}</div>
-    <textarea id="code" spellcheck="false" aria-label="Source code">${esc(S.files[S.file] || '')}</textarea>
-    <div class="row"><button class="act" data-do="runcode">▶ Run code</button>${S.history.length ? `<button class="act gray" data-do="undo">Restore previous run (${S.history.length})</button>` : ''}</div>
+    <div class="editor"><pre id="lineNumbers" class="line-numbers" aria-hidden="true">1</pre><textarea id="code" spellcheck="false" aria-label="Source code">${esc(S.files[S.file] || '')}</textarea></div>
+    <div class="row"><button class="act" data-do="runcode">▶ Run code</button><button class="act gray" data-do="diff">View diff</button>${S.history.length ? `<button class="act gray" data-do="undo">Restore previous run (${S.history.length})</button>` : ''}</div>
     <div class="muted">discord.js only. Never paste a real bot token.</div></div>`;
   } else if (name === 'tests') {
     p.innerHTML = head('Tests') + `<div class="pad"><textarea id="tests" rows="12" spellcheck="false" aria-label="Tests as JSON">${esc(S.tests)}</textarea><div class="row"><button class="act" data-do="runtests">▶ Run all tests</button><button class="act gray" data-do="copy">Copy report for ChatGPT</button></div>
@@ -327,13 +330,40 @@ function renderPanel() {
     p.innerHTML = head('Logs') + `<div class="pad"><button class="act gray" data-do="copy">Copy report for ChatGPT</button>${list('Errors', R.errors, (e) => esc(e.message) + (e.stack ? `<pre>${esc(e.stack)}</pre>` : ''))}${list('Warnings', R.warnings, esc)}${list('Console', R.logs, (l) => esc(l.text))}${list('Server events', R.events, (e) => esc(e.text))}${list('Slash commands', R.commands, (c) => '/' + esc(c.name) + ' <span class="muted">' + esc(c.description) + '</span>')}${list('Roles', R.roles, (r) => `<b>${esc(r.name)}</b><div class="muted">${esc(r.permissions.join(', ') || 'no permissions')}</div>`)}<b>Last action</b><pre>${esc(JSON.stringify(S.actions[S.actions.length - 1] || {}, null, 2))}</pre></div>`;
   }
 }
+function updateLineNumbers() {
+  const code = $('code'), gutter = $('lineNumbers');
+  if (!code || !gutter) return;
+  const count = Math.max(1, code.value.split('\n').length);
+  gutter.textContent = Array.from({ length: count }, (_, i) => i + 1).join('\n');
+  gutter.scrollTop = code.scrollTop;
+}
+function makeLineDiff(before, after) {
+  const a = String(before || '').split('\n'), b = String(after || '').split('\n');
+  const out = [];
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    if (a[i] === b[i]) out.push('  ' + (a[i] ?? ''));
+    else {
+      if (a[i] !== undefined) out.push('- ' + a[i]);
+      if (b[i] !== undefined) out.push('+ ' + b[i]);
+    }
+  }
+  return out.join('\n');
+}
+function showDiff() {
+  const base = S.ran || {}, names = [...new Set([...Object.keys(base), ...Object.keys(S.files)])];
+  const changes = names.filter((name) => (base[name] || '') !== (S.files[name] || ''))
+    .map((name) => 'FILE: ' + name + '\n' + makeLineDiff(base[name] || '', S.files[name] || ''));
+  const text = changes.length ? changes.join('\n\n') : 'No changes since the last run.';
+  const o = $('overlay'); o.hidden = false;
+  o.innerHTML = '<div class="modal"><h3>Changes since last run</h3><pre class="diff">' + esc(text) + '</pre><div class="row"><button type="button" class="act" data-do="cancel">Close diff</button></div></div>';
+}
 function renderModal() {
   const m = R.modal, o = $('overlay');
   if (!m || m.user !== S.who || dismissedModal === m.customId) { o.hidden = true; o.innerHTML = ''; return; }
   o.hidden = false;
   o.innerHTML = `<form class="modal" id="form" role="dialog" aria-label="${esc(m.title)}"><h3>${esc(m.title)}</h3>${m.inputs.map((i) => `<label>${esc(i.label)}${i.required === false ? '' : ' <span class="bad">*</span>'}</label>${i.style === 2 ? `<textarea rows="4" name="${esc(i.custom_id)}" placeholder="${esc(i.placeholder || '')}" maxlength="${Number(i.max_length) || 4000}" ${i.required === false ? '' : 'required'}>${esc(i.value || '')}</textarea>` : `<input name="${esc(i.custom_id)}" value="${esc(i.value || '')}" placeholder="${esc(i.placeholder || '')}" maxlength="${Number(i.max_length) || 4000}" ${i.required === false ? '' : 'required'}>`}`).join('')}<div class="row"><button type="button" class="act gray" data-do="cancel">Cancel</button><button class="act">Submit</button></div></form>`;
 }
-function renderAll() { document.documentElement.classList.toggle('light', S.light); if (!R.channels.some((c) => c.name === S.channel)) S.channel = 'general'; renderSide(); renderMessages(); renderPanel(); renderModal(); }
+function renderAll() { document.documentElement.classList.toggle('light', S.light); if (!R.channels.some((c) => c.name === S.channel)) S.channel = 'general'; renderSide(); renderMessages(); renderPanel(); updateLineNumbers(); renderModal(); }
 function redactSecrets(src) {
   return String(src).split('\n').map((line) =>
     /token|secret|password|api[_-]?key/i.test(line) && (line.includes('=') || line.includes(':'))
@@ -438,7 +468,8 @@ $('input').addEventListener('keydown', (e) => {
   act(v.startsWith('/') && R.commands.some((c) => c.name === v.slice(1).split(' ')[0]) ? parseSlash(v) : { type: 'message', content: v });
 });
 $('who').addEventListener('change', (e) => { S.who = e.target.value; save(); renderAll(); });
-document.addEventListener('input', (e) => { if (e.target.id === 'code') { S.files[S.file] = e.target.value; save(); } if (e.target.id === 'tests') { S.tests = e.target.value; save(); } });
+document.addEventListener('input', (e) => { if (e.target.id === 'code') { S.files[S.file] = e.target.value; save(); updateLineNumbers(); } if (e.target.id === 'tests') { S.tests = e.target.value; save(); } });
+document.addEventListener('scroll', (e) => { if (e.target.id === 'code') updateLineNumbers(); }, true);
 document.addEventListener('change', async (e) => {
   const s = e.target.closest('[data-select]');
   if (s && !s.multiple && s.value) { act({ type: 'select', customId: s.dataset.cid, messageId: s.dataset.mid, values: [s.value] }); return; }
@@ -491,6 +522,7 @@ document.addEventListener('click', async (e) => {
       try { testResult = await call({ files: S.files, tests, settings: settings() }); status(''); } catch (x) { status(x.message); }
       renderPanel(); break;
     }
+    case 'diff': showDiff(); break;
     case 'export': exportWorkspace(); break;
     case 'import': $('workspaceImport')?.click(); break;
     case 'pasteimport': showPasteImport(); break;
