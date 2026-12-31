@@ -1,46 +1,135 @@
 [
   {
-    "id": "ping-basic",
-    "category": "command",
-    "description": "A permitted user invokes ping and receives a non-empty bot reply.",
-    "action": { "type": "slash", "command": "ping", "options": {} },
-    "expect": { "botReply": true, "errors": 0 }
+    "name": "/ping replies",
+    "actions": [
+      {
+        "type": "slash",
+        "command": "ping"
+      }
+    ],
+    "expect": {
+      "contains": "Pong"
+    }
   },
   {
-    "id": "unknown-command",
-    "category": "validation",
-    "description": "An unknown command returns a controlled error instead of crashing.",
-    "action": { "type": "slash", "command": "command_that_does_not_exist", "options": {} },
-    "expect": { "controlledError": true, "runtimeCrash": false }
+    "name": "!hello greets",
+    "actions": [
+      {
+        "type": "message",
+        "content": "!hello"
+      }
+    ],
+    "expect": {
+      "contains": "Hello **alice**"
+    }
   },
   {
-    "id": "invalid-option",
-    "category": "validation",
-    "description": "A malformed command option is handled without crashing.",
-    "action": { "type": "slash", "command": "purge", "options": { "amount": "not-a-number" } },
-    "expect": { "controlledError": true, "runtimeCrash": false }
+    "name": "member cannot purge",
+    "actions": [
+      {
+        "type": "slash",
+        "command": "purge",
+        "options": {
+          "count": 2
+        }
+      }
+    ],
+    "expect": {
+      "contains": "need Manage Messages",
+      "ephemeral": true
+    }
   },
   {
-    "id": "permission-denied",
-    "category": "permissions",
-    "description": "A member without moderation permission cannot purge messages.",
-    "who": "alice",
-    "action": { "type": "slash", "command": "purge", "options": { "amount": "3" } },
-    "expect": { "permissionDenied": true, "runtimeCrash": false }
+    "name": "moderator can purge",
+    "actions": [
+      {
+        "type": "message",
+        "content": "spam"
+      },
+      {
+        "type": "slash",
+        "user": "mod",
+        "command": "purge",
+        "options": {
+          "count": 1
+        }
+      }
+    ],
+    "expect": {
+      "contains": "Deleted 1",
+      "event": "Bulk deleted"
+    }
   },
   {
-    "id": "repeat-button",
-    "category": "components",
-    "description": "Repeated button interaction does not crash or create duplicate unintended effects.",
-    "repeat": 2,
-    "action": { "type": "button", "customId": "test_button" },
-    "expect": { "runtimeCrash": false }
+    "name": "ticket button opens form",
+    "actions": [
+      {
+        "type": "slash",
+        "command": "ticket"
+      },
+      {
+        "type": "click",
+        "customId": "open"
+      }
+    ],
+    "expect": {
+      "modal": "ticket-form"
+    }
   },
   {
-    "id": "modal-required-input",
-    "category": "components",
-    "description": "A modal missing a required field is rejected with a readable validation message.",
-    "action": { "type": "modal", "customId": "test_modal", "values": {} },
-    "expect": { "controlledError": true, "runtimeCrash": false }
+    "name": "ticket modal creates channel",
+    "actions": [
+      {
+        "type": "slash",
+        "command": "ticket"
+      },
+      {
+        "type": "click",
+        "customId": "open"
+      },
+      {
+        "type": "modal",
+        "fields": {
+          "issue": "Login broken"
+        }
+      }
+    ],
+    "expect": {
+      "contains": "Created",
+      "ephemeral": true,
+      "event": "ticket-alice"
+    }
+  },
+  {
+    "name": "member join sends welcome",
+    "actions": [
+      {
+        "type": "join",
+        "user": "carol"
+      }
+    ],
+    "expect": {
+      "contains": "Welcome"
+    }
+  },
+  {
+    "name": "button repeated twice stays controlled",
+    "actions": [
+      {
+        "type": "slash",
+        "command": "ticket"
+      },
+      {
+        "type": "click",
+        "customId": "open"
+      },
+      {
+        "type": "click",
+        "customId": "open"
+      }
+    ],
+    "expect": {
+      "noErrors": true
+    }
   }
 ]
