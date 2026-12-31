@@ -28,8 +28,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .me{display:flex;gap:8px;align-items:center;padding:8px;background:var(--rail)}
 .me select{flex:1;min-width:0;background:var(--input);border:0;border-radius:4px;padding:6px}
 .main{flex:1;display:flex;flex-direction:column;min-width:0}
-.tools{margin-left:auto;display:flex;gap:2px}
-.tool{padding:5px 8px;border-radius:4px;font-size:13px;color:var(--muted);font-weight:600}
+.tools{margin-left:auto;display:flex;gap:2px;min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:thin}
+.tool{padding:5px 8px;border-radius:4px;font-size:13px;color:var(--muted);font-weight:600;white-space:nowrap;flex:none}
 .tool:hover,.tool.on{background:var(--input);color:var(--head)}
 #burger{display:none;font-size:20px}
 .msgs{flex:1;overflow:auto;padding:8px 0 16px}
@@ -98,6 +98,8 @@ textarea{width:100%;background:var(--code);border:1px solid var(--line);border-r
  .app.nav .rail,.app.nav .side{display:flex;position:fixed;top:0;bottom:0;z-index:10}
  .app.nav .side{left:72px;box-shadow:0 0 0 100vw #0008}
  #burger{display:block}
+ .main>.bar .tools{max-width:calc(100vw - 90px);overflow-x:auto}
+ .main>.bar .tool{padding:5px 6px;font-size:12px}
  .panel,.panel.wide,.panel.members.force{position:fixed;inset:48px 0 0 0;width:auto;z-index:9}
  .bar{padding:0 8px}
  .main>.bar .badge,#title .h{display:none}
@@ -356,7 +358,9 @@ function report() {
   return JSON.stringify(snapshot, (key, value) => /token|secret|password|api[_-]?key/i.test(key) ? '[REDACTED]' : value, 2).slice(0, 45000);
 }
 function exportWorkspace() {
-  const data = { schemaVersion: 1, exportedAt: new Date().toISOString(), files: S.files, tests: S.tests, settings: settings() };
+  const safeFiles = Object.fromEntries(Object.entries(S.files).map(([name, code]) => [name, redactSecrets(code)]));
+  const safeSettings = JSON.parse(JSON.stringify(settings(), (key, value) => /token|secret|password|api[_-]?key/i.test(key) ? '[REDACTED]' : value));
+  const data = { schemaVersion: 1, exportedAt: new Date().toISOString(), files: safeFiles, tests: S.tests, settings: safeSettings, note: 'Credential-like values were redacted for safety.' };
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob), a = document.createElement('a');
   a.href = url; a.download = 'bot-lab-workspace.json'; document.body.appendChild(a); a.click(); a.remove();
