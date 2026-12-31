@@ -6,7 +6,7 @@ const { screenshot } = require('../lib/screenshot');
 const { DEMO, TESTS } = require('../lib/demo');
 
 const UI_URI = 'ui://bot-lab/view-v2.html';
-const LOOP = `Fix loop: 1) write the bot and a test list; 2) run_tests; 3) read every failure; 4) screenshot_bot to check looks; 5) edit the code; 6) rerun ALL tests. Repeat until everything passes. After 8 rounds on the same problem, stop and explain it. Never weaken a test to make it pass. Never ask for a real bot token. Tell the user that a simulator pass is not proof it works on real Discord.`;
+const LOOP = `Workflow: 1) inspect the current files; 2) call validate_bot_files before changing code; 3) reproduce the issue with a minimal action; 4) run_tests; 5) read every failure; 6) use compare_bot_runs to compare the old and new files with the same actions; 7) use screenshot_bot to inspect the visual output; 8) rerun ALL tests after each fix. Repeat until tests pass. After 8 rounds on the same problem, stop and explain the blocker. Never weaken a test. Never ask for a real bot token. A simulator pass is not proof it works on real Discord.`;
 const GUIDE = `Discord Bot Lab runs discord.js v14 style bots in a sandbox with a fake server. Nothing touches real Discord.
 files: {"index.js": "..."} plus optional other .js/.json files. Call client.login(). Only discord.js, path, fs (virtual), events, dotenv. No network, database or other npm packages; keep data in memory.
 Members: owner, admin (Administrator), mod (Moderator), alice and bob (Member). Channels: general, bot-commands, moderation-log. Register slash commands in the ready event.
@@ -16,6 +16,7 @@ actions (run in order, "user" defaults to alice, "channel" to general):
 tests: [{"name":"..","actions":[..],"expect":{"contains":"..","notContains":"..","ephemeral":true,"hasComponent":"id","modal":"id","event":"Banned bob","noReply":true,"error":"3000ms","noErrors":true}}] - expect checks what the LAST action produced.
 settings (optional): {"botName":"..","channels":["tickets"],"roles":["VIP"],"botPermissions":["ManageMessages"],"env":{"PREFIX":"?"}}
 Not simulated: voice, Python, databases, webhooks, real rate limits, permission overwrites.
+ChatGPT tools: validate_bot_files checks startup with no actions; compare_bot_runs runs before and after files with the same actions and returns structured state differences. The UI includes an AI Guide panel, sanitized workspace JSON import/export, and a full report of source and simulated state.
 ${LOOP}
 Example bot:
 ${DEMO}
