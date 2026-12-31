@@ -82,7 +82,11 @@ hr{border:0;border-top:1px solid var(--muted);opacity:.4;margin:8px 0}
 textarea{width:100%;background:var(--code);border:1px solid var(--line);border-radius:6px;padding:10px;font:13px/1.45 ui-monospace,Consolas,monospace;resize:vertical;tab-size:2}
 .editor{display:flex;flex:1;min-height:280px;overflow:hidden;border:1px solid var(--line);border-radius:6px;background:var(--code)}
 .line-numbers{margin:0;padding:10px 8px;min-width:36px;max-width:54px;overflow:hidden;color:var(--muted);font:13px/1.45 ui-monospace,Consolas,monospace;text-align:right;white-space:pre;user-select:none;border-right:1px solid var(--line)}
-#code{flex:1;min-width:0;min-height:280px;width:100%;border:0;border-radius:0;resize:vertical;white-space:pre;tab-size:2}
+.code-pane{position:relative;flex:1;min-width:0;min-height:280px;overflow:hidden}
+.code-highlight{position:absolute;inset:0;margin:0;padding:10px;overflow:hidden;pointer-events:none;white-space:pre;font:13px/1.45 ui-monospace,Consolas,monospace;color:var(--text)}
+.code-highlight .kw{color:#c586c0}.code-highlight .str{color:#ce9178}.code-highlight .num{color:#b5cea8}.code-highlight .com{color:#6a9955}.code-highlight .fn{color:#dcdcaa}
+#code{position:absolute;inset:0;z-index:1;min-width:0;min-height:280px;width:100%;height:100%;border:0;border-radius:0;resize:none;white-space:pre;tab-size:2;background:transparent;color:transparent;caret-color:var(--text)}
+#code::selection{background:#264f78;color:transparent}
 .diff{max-height:55vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--code);padding:10px;border-radius:6px}
 .act{background:var(--brand);color:#fff;border-radius:6px;padding:8px 14px;font-weight:600}
 .act.gray{background:#4e5058}
@@ -305,7 +309,7 @@ function renderPanel() {
     p.innerHTML = head('Members') + `<div class="pad">${R.members.map((m) => `<div class="member">${avatar(m.name, m.bot)}<div><div class="name">${esc(m.name)}${m.bot ? '<span class="tag">APP</span>' : ''}</div><div class="muted">${esc(m.roles.join(', '))}</div></div></div>`).join('')}</div>`;
   } else if (name === 'code') {
     p.innerHTML = head('Bot code') + `<div class="pad"><div class="files">${Object.keys(S.files).map((f) => `<button class="tool ${f === S.file ? 'on' : ''}" data-do="file" data-name="${esc(f)}">${esc(f)}</button>`).join('')}<button class="tool" data-do="addfile">＋ file</button>${S.file !== 'index.js' ? '<button class="tool" data-do="delfile">Delete file</button>' : ''}</div>
-    <div class="editor"><pre id="lineNumbers" class="line-numbers" aria-hidden="true">1</pre><textarea id="code" spellcheck="false" aria-label="Source code">${esc(S.files[S.file] || '')}</textarea></div>
+    <div class="editor"><pre id="lineNumbers" class="line-numbers" aria-hidden="true">1</pre><div class="code-pane"><pre id="codeHighlight" class="code-highlight" aria-hidden="true"></pre><textarea id="code" spellcheck="false" aria-label="Source code">${esc(S.files[S.file] || '')}</textarea></div></div>
     <div class="row"><button class="act" data-do="runcode">▶ Run code</button><button class="act gray" data-do="diff">View diff</button>${S.history.length ? `<button class="act gray" data-do="undo">Restore previous run (${S.history.length})</button>` : ''}</div>
     <div class="muted">discord.js only. Never paste a real bot token.</div></div>`;
   } else if (name === 'tests') {
@@ -330,12 +334,54 @@ function renderPanel() {
     p.innerHTML = head('Logs') + `<div class="pad"><button class="act gray" data-do="copy">Copy report for ChatGPT</button>${list('Errors', R.errors, (e) => esc(e.message) + (e.stack ? `<pre>${esc(e.stack)}</pre>` : ''))}${list('Warnings', R.warnings, esc)}${list('Console', R.logs, (l) => esc(l.text))}${list('Server events', R.events, (e) => esc(e.text))}${list('Slash commands', R.commands, (c) => '/' + esc(c.name) + ' <span class="muted">' + esc(c.description) + '</span>')}${list('Roles', R.roles, (r) => `<b>${esc(r.name)}</b><div class="muted">${esc(r.permissions.join(', ') || 'no permissions')}</div>`)}<b>Last action</b><pre>${esc(JSON.stringify(S.actions[S.actions.length - 1] || {}, null, 2))}</pre></div>`;
   }
 }
+function highlightCode(src) {
+  const keywords = new Set('const let var function return if else for while do switch case break continue try catch finally throw new class extends static async await import export default from as of in instanceof typeof void delete this super null undefined true false require'.split(' '));
+  let i = 0, out = '';
+  while (i < src.length) {
+    let end = i + 1, cls = '';
+    if (src[i] === '/' && src[i + 1] === '/') {
+      end = src.indexOf('\n', i); if (end < 0) end = src.length; cls = 'com';
+    } else if (src[i] === '/' && src[i + 1] === '*') {
+      const close = src.indexOf('*/', i + 2); end = close < 0 ? src.length : close + 2; cls = 'com';
+    } else if (src[i] === '"' || src[i] === "'" || src[i] === String.fromCharCode(96)) {
+      const quote = src[i]; end = i + 1;
+      while (end < src.length) {
+        if (src[end] === '\\') { end += 2; continue; }
+        if (src[end] === quote) { end++; break; }
+        end++;
+      }
+      cls = 'str';
+    } else if (/[A-Za-z_$]/.test(src[i])) {
+      end = i + 1;
+      while (/[A-Za-z0-9_$]/.test(src[end] || '')) end++;
+      const word = src.slice(i, end);
+      if (keywords.has(word)) cls = 'kw';
+      else { let j = end; while (/\s/.test(src[j] || '')) j++; if (src[j] === '(') cls = 'fn'; }
+    } else if (/[0-9]/.test(src[i])) {
+      end = i + 1;
+      while (/[A-Za-z0-9_.]/.test(src[end] || '')) end++;
+      cls = 'num';
+    }
+    const token = src.slice(i, end);
+    out += cls ? '<span class="' + cls + '">' + esc(token) + '</span>' : esc(token);
+    i = end;
+  }
+  return out;
+}
+function updateCodeHighlight() {
+  const code = $('code'), highlight = $('codeHighlight');
+  if (!code || !highlight) return;
+  highlight.innerHTML = highlightCode(code.value);
+  highlight.scrollTop = code.scrollTop;
+  highlight.scrollLeft = code.scrollLeft;
+}
 function updateLineNumbers() {
   const code = $('code'), gutter = $('lineNumbers');
   if (!code || !gutter) return;
   const count = Math.max(1, code.value.split('\n').length);
   gutter.textContent = Array.from({ length: count }, (_, i) => i + 1).join('\n');
   gutter.scrollTop = code.scrollTop;
+  updateCodeHighlight();
 }
 function makeLineDiff(before, after) {
   const a = String(before || '').split('\n'), b = String(after || '').split('\n');
@@ -470,6 +516,13 @@ $('input').addEventListener('keydown', (e) => {
 $('who').addEventListener('change', (e) => { S.who = e.target.value; save(); renderAll(); });
 document.addEventListener('input', (e) => { if (e.target.id === 'code') { S.files[S.file] = e.target.value; save(); updateLineNumbers(); } if (e.target.id === 'tests') { S.tests = e.target.value; save(); } });
 document.addEventListener('scroll', (e) => { if (e.target.id === 'code') updateLineNumbers(); }, true);
+document.addEventListener('keydown', (e) => {
+  if (e.target.id !== 'code' || e.key !== 'Tab') return;
+  e.preventDefault();
+  const code = e.target, start = code.selectionStart, end = code.selectionEnd;
+  code.setRangeText('  ', start, end, 'end');
+  S.files[S.file] = code.value; save(); updateLineNumbers();
+});
 document.addEventListener('change', async (e) => {
   const s = e.target.closest('[data-select]');
   if (s && !s.multiple && s.value) { act({ type: 'select', customId: s.dataset.cid, messageId: s.dataset.mid, values: [s.value] }); return; }
