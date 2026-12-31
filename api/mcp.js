@@ -8,14 +8,14 @@ const { DEMO, TESTS } = require('../lib/demo');
 const UI_URI = 'ui://bot-lab/view-v2.html';
 const LOOP = `Workflow: 1) inspect the current files; 2) call validate_bot_files before changing code; 3) reproduce the issue with a minimal action; 4) run_tests; 5) read every failure; 6) use compare_bot_runs to compare the old and new files with the same actions; 7) use screenshot_bot to inspect the visual output; 8) rerun ALL tests after each fix. Repeat until tests pass. After 8 rounds on the same problem, stop and explain the blocker. Never weaken a test. Never ask for a real bot token. A simulator pass is not proof it works on real Discord.`;
 const GUIDE = `Discord Bot Lab runs discord.js v14 style bots in a sandbox with a fake server. Nothing touches real Discord.
-files: {"index.js": "..."} plus optional other .js/.json files. Call client.login(). Only discord.js, path, fs (virtual), events, dotenv. No network, database or other npm packages; keep data in memory.
+files: {"index.js": "..."} plus optional other .js/.json files. Call client.login(). Only discord.js, path, fs (virtual), events, dotenv. No live network, database or other npm packages; keep data in memory. fetch() supports deterministic offline GET fixtures for nekos.best, waifu.pics, and Jikan only; all other hosts/methods are blocked.
 Members: owner, admin (Administrator), mod (Moderator), alice and bob (Member). Channels: general, bot-commands, moderation-log. Register slash commands in the ready event.
 actions (run in order, "user" defaults to alice, "channel" to general):
 {"type":"message","content":"!hi"} {"type":"slash","command":"purge","options":{"count":2},"subcommand":"x"} {"type":"autocomplete","command":"c","options":{"q":"a"},"focused":"q"}
 {"type":"click","customId":"open"} {"type":"select","customId":"pick","values":["a"]} {"type":"modal","fields":{"issue":"text"}} {"type":"react","emoji":"👍"} {"type":"join","user":"carol"} {"type":"leave","user":"bob"} {"type":"wait","ms":60000}
 tests: [{"name":"..","actions":[..],"expect":{"contains":"..","notContains":"..","ephemeral":true,"hasComponent":"id","modal":"id","event":"Banned bob","noReply":true,"error":"3000ms","noErrors":true}}] - expect checks what the LAST action produced.
 settings (optional): {"botName":"..","channels":["tickets"],"roles":["VIP"],"botPermissions":["ManageMessages"],"env":{"PREFIX":"?"}}
-Not simulated: voice, Python, databases, webhooks, real rate limits, permission overwrites.
+Not simulated: voice, Python, databases, webhooks, real rate limits, permission overwrites, live external API traffic. API fetch fixtures are deterministic and never make network requests.
 ChatGPT tools: validate_bot_files checks startup with no actions; compare_bot_runs runs before and after files with the same actions and returns structured state differences. The UI includes an AI Guide panel, sanitized workspace JSON import/export, and a full report of source and simulated state.
 ${LOOP}
 Example bot:

@@ -71,3 +71,30 @@ test('simulated members support permissionsIn and deferred command replies', asy
   );
   assert.equal(result.passed, 1);
 });
+
+test('allow-listed fetch fixtures return deterministic API data', async () => {
+  const code = `const { Client, GatewayIntentBits } = require('discord.js');
+const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+client.once('ready', async () => {
+  const response = await fetch('https://nekos.best/api/v2/neko');
+  const data = await response.json();
+  await client.channels.cache.get('general').send(data.results[0].url);
+});
+client.login('SIMULATOR_ONLY');`;
+  const result = await run({ files: { 'index.js': code }, actions: [] });
+  assert.equal(result.errors.length, 0, result.errors.map((e) => e.message).join('\\n'));
+  assert.ok(result.messages.some((m) => String(m.content || '').includes('mock-api.invalid/nekos-best/neko.png')));
+});
+
+test('unknown external API hosts are blocked by the simulator', async () => {
+  const code = `const { Client, GatewayIntentBits } = require('discord.js');
+const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+client.once('ready', async () => {
+  try { await fetch('https://example.com/anything'); }
+  catch (e) { await client.channels.cache.get('general').send(e.message); }
+});
+client.login('SIMULATOR_ONLY');`;
+  const result = await run({ files: { 'index.js': code }, actions: [] });
+  assert.equal(result.errors.length, 0, result.errors.map((e) => e.message).join('\\n'));
+  assert.ok(result.messages.some((m) => String(m.content || '').includes('External network is disabled')));
+});

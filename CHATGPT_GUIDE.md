@@ -81,3 +81,12 @@ A feature is complete only when:
 - the visible output matches the simulated state;
 - mobile and desktop layouts remain usable;
 - the docs accurately describe limitations.
+
+
+## Fast source upload and API fixtures
+The AI Guide panel supports selecting multiple `.js` and `.json` source files directly, with a combined 300 KB limit. Files are validated and imported without auto-running. Workspace JSON import/export remains available. The sandbox `fetch()` function supports deterministic mock GET responses for:
+- `https://nekos.best/api/v2/neko`
+- `https://api.waifu.pics/sfw/neko`
+- `https://api.jikan.moe/v4/random/anime`
+
+These responses are fixture data using `mock-api.invalid` URLs, not live API results. All other hosts and non-GET methods are blocked. This makes API-dependent command logic testable quickly without allowing arbitrary outbound requests or SSRF from uploaded bot code.

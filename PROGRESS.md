@@ -66,3 +66,11 @@ A ChatGPT-first Discord.js bot simulator with a Discord-inspired interface, isol
 - Added a local JavaScript syntax-highlight layer, line-number gutter, Tab indentation, and a line-based diff view against the last executed version.
 - Added a paste-multiple-files JSON workflow and ensured exported settings are restored on import.
 - Fixed the ChatGPT widget bridge so startup runs, empty-action runs, ordinary runs, and test runs all send a fresh report to model context, not only runs with non-empty action lists.
+
+
+## Latest implementation update — Stage 1B
+- Added multi-file source upload for `.js` and `.json` files, including path and combined-size validation; imports do not auto-run.
+- Added deterministic offline `fetch()` fixtures for the nekos.best neko endpoint, waifu.pics SFW neko endpoint, and Jikan random anime endpoint.
+- Unknown hosts and non-GET methods are rejected in the sandbox. Fixture payloads use `mock-api.invalid` URLs so the UI does not imply live API responses.
+- Added regression coverage for allowed API fixtures and blocked external hosts.
+- Remaining: run the full Node test suite in a clean Node 22 environment, test the deployed MCP endpoint end-to-end, and browser-test multi-file upload on desktop/mobile.

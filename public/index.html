@@ -323,8 +323,10 @@ function renderPanel() {
       '<div class="card"><b>ChatGPT bridge</b><div class="muted">' + (widget ? 'Interactive widget detected. Actions can be sent back to model context.' : 'Standalone browser mode. Copy the report to bring the current state into ChatGPT.') + '</div><div class="muted">All guilds, members, messages, permissions, and bot outputs are simulated.</div></div>' +
       '<b>Recommended loop</b><ol><li>Inspect the bot files.</li><li>Reproduce the issue with a small action.</li><li>Read every error and failed assertion.</li><li>Change the smallest possible part of the code.</li><li>Run all tests again and inspect the visible chat.</li></ol>' +
       '<b>Workspace transfer</b><div class="muted">Export preserves source files and scenario tests in JSON. Import accepts a JSON file with a files object and optional tests string. Imported code is not run automatically.</div>' +
-      '<div class="row"><button class="act" data-do="export">Export workspace JSON</button><button class="act gray" data-do="import">Import workspace JSON</button><button class="act gray" data-do="pasteimport">Paste files JSON</button><button class="act gray" data-do="copy">Copy full report for ChatGPT</button></div>' +
+      '<div class="row"><button class="act" data-do="export">Export workspace JSON</button><button class="act gray" data-do="import">Import workspace JSON</button><button class="act gray" data-do="sourceimport">Upload source files</button><button class="act gray" data-do="pasteimport">Paste files JSON</button><button class="act gray" data-do="copy">Copy full report for ChatGPT</button></div>' +
       '<input id="workspaceImport" type="file" accept=".json,application/json" hidden>' +
+      '<input id="sourceImport" type="file" accept=".js,.json,text/javascript,application/json" multiple hidden>' +
+      '<div class="card"><b>Offline API fixtures</b><div class="muted">Use fetch() in bot code with deterministic mock GET responses for nekos.best, waifu.pics, and Jikan. Unknown URLs and non-GET requests are blocked; no live external request is sent from the sandbox.</div></div>' +
       '<b>Action examples</b><div class="card"><code>{ "type": "message", "content": "!hello" }</code></div>' +
       '<div class="card"><code>{ "type": "slash", "command": "ping", "options": {} }</code></div>' +
       '<div class="card"><code>{ "type": "click", "customId": "confirm" }</code></div>' +
@@ -468,6 +470,23 @@ async function importWorkspace(file) {
   if (raw.length > 350000) throw new Error('Workspace content is too large (350 KB maximum).');
   applyWorkspace(JSON.parse(raw));
 }
+async function importSourceFiles(list) {
+  const selected = Array.from(list || []);
+  if (!selected.length) return;
+  const files = {};
+  let total = 0;
+  for (const file of selected) {
+    const relative = file.webkitRelativePath || file.name;
+    const name = relative.replace(/\\\\/g, '/');
+    if (!/\\.(js|json)$/i.test(name)) throw new Error('Only .js and .json source files are supported: ' + file.name);
+    if (name.startsWith('/') || name.split('/').some((part) => !part || part === '.' || part === '..')) throw new Error('Unsafe source path: ' + name);
+    if (file.size > 300000) throw new Error('A source file exceeds the 300 KB workspace limit: ' + file.name);
+    total += file.size;
+    if (total > 300000) throw new Error('Selected source files exceed the 300 KB workspace limit.');
+    files[name] = await file.text();
+  }
+  applyWorkspace(files);
+}
 function showPasteImport() {
   const o = $('overlay'); o.hidden = false;
   o.innerHTML = '<div class="modal"><h3>Paste multiple files</h3><div class="muted">Paste a JSON file map such as {"index.js":"...","commands/ping.js":"..."} or an exported workspace. Code will not run until you press Run code.</div><textarea id="pasteWorkspace" rows="14" spellcheck="false" aria-label="Paste multi-file JSON" placeholder="{ &quot;index.js&quot;: &quot;...&quot; }"></textarea><div class="row"><button type="button" class="act gray" data-do="cancel">Cancel</button><button type="button" class="act" data-do="applypaste">Import files</button></div></div>';
@@ -534,6 +553,11 @@ document.addEventListener('change', async (e) => {
     catch (err) { status('Import failed: ' + err.message); }
     finally { e.target.value = ''; }
   }
+  if (e.target.id === 'sourceImport' && e.target.files?.length) {
+    try { await importSourceFiles(e.target.files); }
+    catch (err) { status('Source upload failed: ' + err.message); }
+    finally { e.target.value = ''; }
+  }
 });
 document.addEventListener('submit', (e) => { e.preventDefault(); if (e.target.id === 'form') act({ type: 'modal', fields: Object.fromEntries(new FormData(e.target)), channel: R.modal.channel }); });
 // confirm(), prompt() and alert() are blocked inside ChatGPT, so none are used.
@@ -584,6 +608,7 @@ document.addEventListener('click', async (e) => {
     case 'diff': showDiff(); break;
     case 'export': exportWorkspace(); break;
     case 'import': $('workspaceImport')?.click(); break;
+    case 'sourceimport': $('sourceImport')?.click(); break;
     case 'pasteimport': showPasteImport(); break;
     case 'applypaste':
       try { applyPastedWorkspace(); }
