@@ -326,7 +326,10 @@ function renderPanel() {
       '<div class="row"><button class="act" data-do="export">Export workspace JSON</button><button class="act gray" data-do="import">Import workspace JSON</button><button class="act gray" data-do="sourceimport">Upload source files</button><button class="act gray" data-do="pasteimport">Paste files JSON</button><button class="act gray" data-do="copy">Copy full report for ChatGPT</button></div>' +
       '<input id="workspaceImport" type="file" accept=".json,application/json" hidden>' +
       '<input id="sourceImport" type="file" accept=".js,.json,text/javascript,application/json" multiple hidden>' +
-      '<div class="card"><b>Offline API fixtures</b><div class="muted">Use fetch() in bot code with deterministic mock GET responses for nekos.best, waifu.pics, and Jikan. Unknown URLs and non-GET requests are blocked; no live external request is sent from the sandbox.</div></div>' +
+      '<div class="card"><b>Offline API fixtures</b><div class="muted">Use fetch() in bot code with deterministic mock GET responses for nekos.best, waifu.pics, and Jikan. Unknown URLs and non-GET requests are blocked inside the sandbox.</div></div>' +
+      '<div class="card"><b>Live public API quick checks</b><div class="muted">Real read-only GET requests to a fixed allowlist, separate from the offline bot sandbox.</div>' +
+      '<div class="row"><button class="act" data-do="tryapi" data-provider="nekos-best">Try Neko API</button><button class="act gray" data-do="tryapi" data-provider="waifu-pics">Try Waifu API</button><button class="act gray" data-do="tryapi" data-provider="jikan">Try Jikan API</button></div>' +
+      '<pre id="apiResult" class="card" aria-live="polite">Choose an API above to test a live public GET request.</pre></div>' +
       '<b>Action examples</b><div class="card"><code>{ "type": "message", "content": "!hello" }</code></div>' +
       '<div class="card"><code>{ "type": "slash", "command": "ping", "options": {} }</code></div>' +
       '<div class="card"><code>{ "type": "click", "customId": "confirm" }</code></div>' +
@@ -487,6 +490,23 @@ async function importSourceFiles(list) {
   }
   applyWorkspace(files);
 }
+async function tryPublicApi(provider, button) {
+  const output = $('apiResult');
+  const allowed = ['nekos-best', 'waifu-pics', 'jikan'];
+  if (!allowed.includes(provider)) return status('Unknown API provider.');
+  if (button) button.disabled = true;
+  if (output) output.textContent = 'Requesting live public API…';
+  try {
+    const response = await fetch('/api/public-api?provider=' + encodeURIComponent(provider), { headers: { Accept: 'application/json' } });
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.error || ('HTTP ' + response.status));
+    if (output) output.textContent = JSON.stringify(data, null, 2);
+    status('Live API request succeeded: ' + provider);
+  } catch (err) {
+    if (output) output.textContent = 'Live API request failed: ' + err.message;
+    status('API request failed: ' + err.message);
+  } finally { if (button) button.disabled = false; }
+}
 function showPasteImport() {
   const o = $('overlay'); o.hidden = false;
   o.innerHTML = '<div class="modal"><h3>Paste multiple files</h3><div class="muted">Paste a JSON file map such as {"index.js":"...","commands/ping.js":"..."} or an exported workspace. Code will not run until you press Run code.</div><textarea id="pasteWorkspace" rows="14" spellcheck="false" aria-label="Paste multi-file JSON" placeholder="{ &quot;index.js&quot;: &quot;...&quot; }"></textarea><div class="row"><button type="button" class="act gray" data-do="cancel">Cancel</button><button type="button" class="act" data-do="applypaste">Import files</button></div></div>';
@@ -609,6 +629,7 @@ document.addEventListener('click', async (e) => {
     case 'export': exportWorkspace(); break;
     case 'import': $('workspaceImport')?.click(); break;
     case 'sourceimport': $('sourceImport')?.click(); break;
+    case 'tryapi': tryPublicApi(d.provider, t); break;
     case 'pasteimport': showPasteImport(); break;
     case 'applypaste':
       try { applyPastedWorkspace(); }

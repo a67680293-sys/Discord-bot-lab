@@ -74,3 +74,10 @@ A ChatGPT-first Discord.js bot simulator with a Discord-inspired interface, isol
 - Unknown hosts and non-GET methods are rejected in the sandbox. Fixture payloads use `mock-api.invalid` URLs so the UI does not imply live API responses.
 - Added regression coverage for allowed API fixtures and blocked external hosts.
 - Remaining: run the full Node test suite in a clean Node 22 environment, test the deployed MCP endpoint end-to-end, and browser-test multi-file upload on desktop/mobile.
+
+
+## Latest implementation update — Stage 1C
+- Added a live public API quick-check panel for nekos.best, waifu.pics, and Jikan.
+- Added a server-side provider allowlist: fixed GET URLs only, no arbitrary URL parameter, redirects blocked, five-second timeout, 500 KB response cap, and 30-second shared caching.
+- Added tests for invalid provider rejection, non-GET rejection, and the fixed Neko URL behavior.
+- Live API checks are separate from sandbox execution. Bot code remains network-isolated and uses deterministic fixtures so untrusted uploaded code cannot perform arbitrary outbound requests.

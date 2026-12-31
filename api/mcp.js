@@ -16,7 +16,7 @@ actions (run in order, "user" defaults to alice, "channel" to general):
 tests: [{"name":"..","actions":[..],"expect":{"contains":"..","notContains":"..","ephemeral":true,"hasComponent":"id","modal":"id","event":"Banned bob","noReply":true,"error":"3000ms","noErrors":true}}] - expect checks what the LAST action produced.
 settings (optional): {"botName":"..","channels":["tickets"],"roles":["VIP"],"botPermissions":["ManageMessages"],"env":{"PREFIX":"?"}}
 Not simulated: voice, Python, databases, webhooks, real rate limits, permission overwrites, live external API traffic. API fetch fixtures are deterministic and never make network requests.
-ChatGPT tools: validate_bot_files checks startup with no actions; compare_bot_runs runs before and after files with the same actions and returns structured state differences. The UI includes an AI Guide panel, sanitized workspace JSON import/export, and a full report of source and simulated state.
+ChatGPT tools: validate_bot_files checks startup with no actions; compare_bot_runs runs before and after files with the same actions and returns structured state differences. The UI includes an AI Guide panel, sanitized workspace JSON import/export, multi-file source uploads, a live public API checker restricted to fixed GET endpoints, and a full report of source and simulated state.
 ${LOOP}
 Example bot:
 ${DEMO}
