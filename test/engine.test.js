@@ -78,7 +78,7 @@ const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 client.once('ready', async () => {
   const response = await fetch('https://nekos.best/api/v2/neko');
   const data = await response.json();
-  await client.channels.cache.get('general').send(data.results[0].url);
+  await client.channels.cache.find((c) => c.name === 'general').send(data.results[0].url);
 });
 client.login('SIMULATOR_ONLY');`;
   const result = await run({ files: { 'index.js': code }, actions: [] });
@@ -91,7 +91,7 @@ test('unknown external API hosts are blocked by the simulator', async () => {
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 client.once('ready', async () => {
   try { await fetch('https://example.com/anything'); }
-  catch (e) { await client.channels.cache.get('general').send(e.message); }
+  catch (e) { await client.channels.cache.find((c) => c.name === 'general').send(e.message); }
 });
 client.login('SIMULATOR_ONLY');`;
   const result = await run({ files: { 'index.js': code }, actions: [] });
