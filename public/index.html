@@ -217,7 +217,7 @@ async function runNow(jump) {
     R = await call({ files: S.files, actions: S.actions, settings: settings() });
     if (jump) follow();
     status('');
-    if (widget && S.actions.length) rpc('ui/update-model-context', { content: [{ type: 'text', text: 'Bot Lab state after the user interacted:\n' + report() }] }).catch(() => {});
+    if (widget) rpc('ui/update-model-context', { content: [{ type: 'text', text: 'Bot Lab state after the user interacted:\n' + report() }] }).catch(() => {});
   } catch (e) { status(e.message); }
   busy = false; save(); renderAll();
 }
@@ -574,7 +574,10 @@ document.addEventListener('click', async (e) => {
     case 'runtests': {
       let tests; try { tests = JSON.parse(S.tests); } catch (x) { return status('Tests are not valid JSON: ' + x.message); }
       t.textContent = 'Running…';
-      try { testResult = await call({ files: S.files, tests, settings: settings() }); status(''); } catch (x) { status(x.message); }
+      try {
+        testResult = await call({ files: S.files, tests, settings: settings() }); status('');
+        if (widget) rpc('ui/update-model-context', { content: [{ type: 'text', text: 'Bot Lab test results and current state: ' + report() }] }).catch(() => {});
+      } catch (x) { status(x.message); }
       renderPanel(); break;
     }
     case 'diff': showDiff(); break;
