@@ -34,7 +34,7 @@ Bot Lab is a development and QA simulator for Discord.js bots. It is intended to
 10. Update `PROGRESS.md` with what changed, exact tests run, results, and remaining limitations.
 
 ## Expected scenario test shape
-Prefer a JSON array of independent cases, each with an ID, a starting state, an acting user, an action, and explicit expectations. Example:
+The current runner expects a JSON array of cases shaped as `{ "name": "...", "actions": [...], "expect": {...} }`. The `actions` array is executed in order; the expectations are checked against the final action's resulting output. Supported expectation keys are `contains`, `notContains`, `ephemeral`, `hasComponent`, `event`, `modal`, `noReply`, `error`, and `noErrors`. The runner does not currently implement a top-level `who`, a single `action` property, automatic repeat counts, layout assertions, or a generic `permissionDenied` assertion. Use the acting `user` field on an action where supported. Example:
 
 ```json
 [
@@ -54,6 +54,9 @@ Prefer a JSON array of independent cases, each with an ID, a starting state, an 
 ```
 
 This is an illustrative schema; check the current runner's actual schema before relying on fields it may not implement.
+
+## Workspace transfer and report
+The UI's AI Guide panel can export a JSON workspace or import one. Importing validates file names and size, resets the previous run/test state, and does not execute code automatically. The ChatGPT report includes source files, actions, simulated messages, channels, roles, members, commands, logs, events, warnings, errors, and test results. Common credential-like assignments are redacted in the report and workspace export; do not rely on that as a secret manager.
 
 ## MCP integration
 The app advertises an MCP endpoint at `/api/mcp`. A reachable URL alone does not automatically make it available to ChatGPT as a connected tool or interactive MCP App. Confirm that the MCP server is connected and that its advertised tools are actually available in the current ChatGPT session.
