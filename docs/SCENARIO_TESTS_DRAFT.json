@@ -1,0 +1,46 @@
+[
+  {
+    "id": "ping-basic",
+    "category": "command",
+    "description": "A permitted user invokes ping and receives a non-empty bot reply.",
+    "action": { "type": "slash", "command": "ping", "options": {} },
+    "expect": { "botReply": true, "errors": 0 }
+  },
+  {
+    "id": "unknown-command",
+    "category": "validation",
+    "description": "An unknown command returns a controlled error instead of crashing.",
+    "action": { "type": "slash", "command": "command_that_does_not_exist", "options": {} },
+    "expect": { "controlledError": true, "runtimeCrash": false }
+  },
+  {
+    "id": "invalid-option",
+    "category": "validation",
+    "description": "A malformed command option is handled without crashing.",
+    "action": { "type": "slash", "command": "purge", "options": { "amount": "not-a-number" } },
+    "expect": { "controlledError": true, "runtimeCrash": false }
+  },
+  {
+    "id": "permission-denied",
+    "category": "permissions",
+    "description": "A member without moderation permission cannot purge messages.",
+    "who": "alice",
+    "action": { "type": "slash", "command": "purge", "options": { "amount": "3" } },
+    "expect": { "permissionDenied": true, "runtimeCrash": false }
+  },
+  {
+    "id": "repeat-button",
+    "category": "components",
+    "description": "Repeated button interaction does not crash or create duplicate unintended effects.",
+    "repeat": 2,
+    "action": { "type": "button", "customId": "test_button" },
+    "expect": { "runtimeCrash": false }
+  },
+  {
+    "id": "modal-required-input",
+    "category": "components",
+    "description": "A modal missing a required field is rejected with a readable validation message.",
+    "action": { "type": "modal", "customId": "test_modal", "values": {} },
+    "expect": { "controlledError": true, "runtimeCrash": false }
+  }
+]
