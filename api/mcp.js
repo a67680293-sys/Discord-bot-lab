@@ -7,7 +7,7 @@ const { DEMO, TESTS } = require('../lib/demo');
 const { analyzeProject, buildProjectContext } = require('../lib/analyzer');
 
 const UI_URI = 'ui://bot-lab/view-v2.html';
-const LOOP = `Workflow: 1) inspect the current files; 2) call validate_bot_files before changing code; 3) reproduce the issue with a minimal action; 4) run_tests; 5) read every failure; 6) use compare_bot_runs to compare the old and new files with the same actions; 7) use screenshot_bot to inspect the visual output; 8) rerun ALL tests after each fix. Repeat until tests pass. After 8 rounds on the same problem, stop and explain the blocker. Never weaken a test. Never ask for a real bot token. A simulator pass is not proof it works on real Discord.`;
+const LOOP = `Workflow: 1) call get_lab_guide; 2) call analyze_bot_project to map source and likely relationships; 3) call build_project_context with a focused query for redacted relevant source; 4) call validate_bot_files before editing; 5) reproduce the bug with a minimal action; 6) run_tests and read every failure; 7) compare old/new code with compare_bot_runs and inspect field-level differences; 8) use screenshot_bot for visual evidence; 9) rerun all tests after each fix; 10) use audit_bot_project to combine static/startup/test evidence and benchmark_bot only for bounded simulator timing. After 8 rounds on one issue, stop and explain the blocker. Never weaken tests or claim mock passes prove real Discord behavior. Never request real tokens or private credentials.`;
 const GUIDE = `Discord Bot Lab runs discord.js v14 style bots in a sandbox with a fake server. Nothing touches real Discord.
 files: {"index.js": "..."} plus optional other .js/.json files. Call client.login(). Only discord.js, path, fs (virtual), events, dotenv. No live network, database or other npm packages; keep data in memory. fetch() supports deterministic offline GET fixtures for nekos.best, waifu.pics, and Jikan only; all other hosts/methods are blocked.
 Members: owner, admin (Administrator), mod (Moderator), alice and bob (Member). Channels: general, bot-commands, moderation-log. Register slash commands in the ready event.
@@ -17,7 +17,7 @@ actions (run in order, "user" defaults to alice, "channel" to general):
 tests: [{"name":"..","actions":[..],"expect":{"contains":"..","notContains":"..","ephemeral":true,"hasComponent":"id","modal":"id","event":"Banned bob","noReply":true,"error":"3000ms","noErrors":true}}] - expect checks what the LAST action produced.
 settings (optional): {"botName":"..","channels":["tickets"],"roles":["VIP"],"botPermissions":["ManageMessages"],"env":{"PREFIX":"?"}}
 Not simulated: voice, Python, databases, webhooks, real rate limits, permission overwrites, live external API traffic. API fetch fixtures are deterministic and never make network requests.
-ChatGPT tools: validate_bot_files checks startup with no actions; compare_bot_runs runs before and after files with the same actions and returns structured state differences. The UI includes an AI Guide panel, sanitized workspace JSON import/export, multi-file source uploads, a live public API checker restricted to fixed GET endpoints, and a full report of source and simulated state.
+ChatGPT tools: analyze_bot_project builds a heuristic file/symbol/import/event/command/test map without executing source; build_project_context creates a bounded query-ranked context pack with credential-named files excluded and sensitive lines redacted; validate_bot_files checks startup with no actions; audit_bot_project combines static analysis, isolated startup, and optional scenario tests; compare_bot_runs returns before/after state and field-level change summaries; benchmark_bot measures bounded full simulator runs, including VM overhead. The UI includes a Repository Brain audit/context panel, filterable multi-file explorer, editor undo/redo, local checkpoints, workspace import/export, file upload, fixed-endpoint live public API checks, and a full report. Findings are heuristic, and no tool connects to real Discord.
 ${LOOP}
 Example bot:
 ${DEMO}
@@ -65,7 +65,7 @@ async function callTool(name, a = {}) {
   }
   if (name === 'validate_bot_files') {
     const r = await run({ files: a.files, actions: [], settings: a.settings });
-    return say('Workspace validation\\n' + transcript(r), r);
+    return say('Workspace validation\n' + transcript(r), { ...r, validation: { clean: !!r.ok && !(r.errors || []).length, errorCount: (r.errors || []).length, warningCount: (r.warnings || []).length } });
   }
   if (name === 'compare_bot_runs') {
     const actions = Array.isArray(a.actions) ? a.actions : [];
@@ -82,8 +82,22 @@ async function callTool(name, a = {}) {
       errors: r.errors, warnings: r.warnings, logs: r.logs, events: r.events
     });
     const before = summarize(beforeRun), after = summarize(afterRun);
-    const changed = JSON.stringify(before) === JSON.stringify(after) ? [] : ['Simulated output or state differs between versions.'];
-    return say('BEFORE\\n' + transcript(beforeRun) + '\\n\\nAFTER\\n' + transcript(afterRun) + '\\n\\nDIFF\\n' + (changed.join('\\n') || 'No differences detected.'), { before, after, changed });
+    const categories = ['messages', 'channels', 'roles', 'members', 'commands', 'errors', 'warnings', 'logs', 'events'];
+    const diffs = [];
+    for (const category of categories) {
+      if (JSON.stringify(before[category]) === JSON.stringify(after[category])) continue;
+      const a = before[category], b = after[category];
+      const preview = (value) => Array.isArray(value) ? value.slice(0, 3).map((item) => {
+        if (item && typeof item === 'object') return category === 'messages'
+          ? { id: item.id, channel: item.channel, author: item.author, bot: item.bot, content: item.content, ephemeral: item.ephemeral }
+          : category === 'errors' ? { actionIndex: item.actionIndex, message: item.message }
+          : JSON.stringify(item).slice(0, 240);
+        return String(item).slice(0, 240);
+      }) : value;
+      diffs.push({ category, beforeCount: Array.isArray(a) ? a.length : null, afterCount: Array.isArray(b) ? b.length : null, beforePreview: preview(a), afterPreview: preview(b) });
+    }
+    const changed = diffs.map((d) => d.category + ': ' + String(d.beforeCount) + ' -> ' + String(d.afterCount) + ' items differ');
+    return say('BEFORE\n' + transcript(beforeRun) + '\n\nAFTER\n' + transcript(afterRun) + '\n\nDIFF\n' + (changed.join('\n') || 'No differences detected.'), { before, after, changed, diffs });
   }
   if (name === 'analyze_bot_project') {
     const result = analyzeProject(a.files);
@@ -98,11 +112,16 @@ async function callTool(name, a = {}) {
     const runResult = await run({ files: a.files, actions: [], settings: a.settings });
     let tests = null;
     if (Array.isArray(a.tests) && a.tests.length) tests = await runTests(a.files, a.tests, a.settings);
+    const startupClean = !!runResult.ok && !(runResult.errors || []).length;
+    const testsClean = !tests || tests.failed === 0;
+    const highSeverityFindings = analysis.findings.filter((f) => f.severity === 'critical' || f.severity === 'high');
     const result = {
       reportType: 'bot-lab-audit',
-      status: runResult.ok && (!tests || tests.failed === 0) ? 'passed-simulation-checks' : 'issues-found',
+      status: startupClean && testsClean && highSeverityFindings.length === 0 ? 'passed-simulation-checks' : 'issues-found',
+      checks: { startupClean, testsClean, highSeverityFindingCount: highSeverityFindings.length },
+      highSeverityFindings,
       staticAnalysis: analysis,
-      startup: { ok: runResult.ok, errors: runResult.errors, warnings: runResult.warnings, commands: runResult.commands },
+      startup: { ok: startupClean, errors: runResult.errors, warnings: runResult.warnings, commands: runResult.commands },
       tests,
       assurance: 'This is static analysis and isolated simulation only. It is not proof of real Discord or external integration compatibility.'
     };
