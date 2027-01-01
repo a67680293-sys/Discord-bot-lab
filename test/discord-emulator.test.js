@@ -30,3 +30,13 @@ test('autocomplete and modal interaction acknowledgements are accepted', () => {
   assert.equal(call('POST','/api/v10/interactions/100000000000000120/sim_interaction_token/callback',{type:8,data:{choices:[{name:'One',value:'one'}]}}).status,204);
   assert.equal(call('POST','/api/v10/interactions/100000000000000120/sim_interaction_token/callback',{type:9,data:{custom_id:'reason',title:'Reason',components:[]}}).status,204);
 });
+
+
+test('upstream origin blocks official Discord and requires a bare HTTPS origin', () => {
+  const { parseDiscordTestServerOrigin } = require('../api/discord-emulator');
+  assert.throws(() => parseDiscordTestServerOrigin('https://discord.com'));
+  assert.throws(() => parseDiscordTestServerOrigin('https://api.discord.com'));
+  assert.equal(parseDiscordTestServerOrigin('https://mock.example.test').origin, 'https://mock.example.test');
+  assert.throws(() => parseDiscordTestServerOrigin('https://mock.example.test/path'));
+  assert.throws(() => parseDiscordTestServerOrigin('https://mock.example.test/?x=1'));
+});

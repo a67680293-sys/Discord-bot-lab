@@ -22,17 +22,31 @@ Only fake tokens beginning with `sim_` or `test_` are accepted. Request size, me
 No actual Gateway WebSocket, OAuth2, voice, CDN upload, full permission hierarchy, complete component state machine, or full API parity. Interaction response support is partial and should be verified against the chosen discord.js release. This adapter is safe for simulation only, not production traffic.
 
 ## Open-source projects researched
-- [Fauxcord](https://github.com/tomacheese/fauxcord): stateful REST v10 mock with Gateway; best candidate for a separate long-running integration-test service.
-- [Fake Discord Service](https://github.com/glideapps/fake-discord): multi-tenant REST test service with persisted state and signed interaction test controls, built for Fling.
-- [SimCord](https://github.com/SilentHacks/simcord): MIT-licensed in-process simulator for Python `discord.py`, not a JS REST server.
-- [Librecord](https://github.com/libre-cord/librecord): AGPL-3.0 full self-hosted chat platform with database/server stack; not a lightweight test dependency.
-- [discord-test-server](https://www.npmjs.com/package/discord-test-server): Node local fake Discord with REST, Gateway, OAuth2 and CDN; review its current source/license before dependency adoption.
+- [discord-test-server](https://github.com/anatolyben/discord-test-server): verified MIT-licensed Node test server with REST v10, Gateway WebSocket, interactions, OAuth2, CDN and a test-control API. Selected as the preferred optional upstream.
+- [SimCord](https://github.com/SilentHacks/simcord): MIT-licensed in-process simulator for Python discord.py, not a JavaScript REST server.
+- [Librecord](https://github.com/libre-cord/librecord): AGPL-3.0 full self-hosted chat platform with a database/server stack; not a lightweight testing dependency.
+- [Fauxcord](https://github.com/tomacheese/fauxcord): technically capable REST/Gateway mock, but the inspected repository has no LICENSE file and its package.json declares it private. It is not selected for redistribution.
+- [Fake Discord Service](https://github.com/glideapps/fake-discord): multi-tenant REST test service built for Fling; a root LICENSE file was not found in this inspection, so it is not vendored or selected.
 
-For full fidelity, run Fauxcord or discord-test-server as a separate long-running test service. Vercel is suitable for the Studio and stateless adapter, not a persistent Gateway WebSocket service with SQLite.
+For full fidelity, host the MIT discord-test-server as a separate long-running Node service. Vercel hosts the Studio and REST bridge, not the persistent Gateway WebSocket. Do not expose the test server's unauthenticated /_fake control API publicly.
 
 
-## Optional Fauxcord upstream mode
+## Optional external discord-test-server upstream mode
 
-The UI now offers **Built-in REST simulator** and **External Fauxcord upstream** modes. The bridge only proxies `/api/v10/*` paths to the origin set in the server-side `FAUXCORD_BASE_URL`, adds the server-side `FAUXCORD_TEST_TOKEN`, does not follow redirects, times out after five seconds, and limits response bodies. Both environment variables must be test-only configuration; `FAUXCORD_TEST_TOKEN` must start with `sim_` or `test_`. These values are never read from the browser. The hosted site currently reports whether the upstream URL is configured; no external Fauxcord instance is assumed to exist until one is separately hosted.
+The UI offers **Built-in REST simulator** and **External discord-test-server (MIT)** modes. The bridge only proxies /api/v10 routes to DISCORD_TEST_SERVER_URL, adds the server-side fake token from DISCORD_TEST_SERVER_TOKEN, blocks official Discord domains and redirects, uses a five-second timeout, and caps responses at 256 KB. Each browser session must also supply DISCORD_TEST_SERVER_PROXY_KEY; it is not stored in localStorage. The external upstream is inactive until these server-side variables are configured.
 
-Fauxcord has a persistent HTTP REST service and Gateway WebSocket. Do not try to run its full Gateway process inside a Vercel serverless function. Host it as a separate long-running Node.js service, then configure the origin and fake token in Vercel's server-only environment settings. The bridge handles REST HTTP only; Gateway clients should connect directly to the Fauxcord test instance. Verify Fauxcord's current license and dependencies from its repository before redistributing or deploying it.
+discord-test-server runs REST, Gateway WebSocket, OAuth2, CDN and control APIs in one Node process. Host it as a separate long-running service that supports WebSockets; do not try to run its Gateway process inside a Vercel serverless function. Configure DISCORD_TEST_SERVER_URL, DISCORD_TEST_SERVER_TOKEN, and a high-entropy DISCORD_TEST_SERVER_PROXY_KEY in Vercel's server-side environment variables. The Vercel bridge forwards REST HTTP only; bot clients must connect directly to the test server's Gateway URL. Its /_fake control API must be blocked from public access by the upstream host's reverse proxy or access policy.
+
+
+## Setup the MIT upstream
+
+1. On a separate persistent Node.js host, install Node 20+ and run the command below (or use the package inside a small Node service).
+
+    npx discord-test-server --demo --port 8787
+
+2. Keep the server's /_fake control API private. It is unauthenticated by design. A reverse proxy should deny public requests to /_fake while permitting the required REST, Gateway, OAuth2 and CDN routes.
+3. Add these as server-side Vercel environment variables: DISCORD_TEST_SERVER_URL (HTTPS origin only, no path or query), DISCORD_TEST_SERVER_TOKEN (fake bot token generated by the test server), and DISCORD_TEST_SERVER_PROXY_KEY (a strong random key at least 24 characters long).
+4. Open Discord API Lab, select External discord-test-server (MIT), enter the proxy key, and press Check external server. HTTP 200 from GET /api/v10/users/@me confirms REST connectivity only.
+5. For full bot tests, configure a dedicated test build to use the fake server's REST URL and Gateway URL. The Vercel bridge does not tunnel WebSockets or execute bot source inside that separate process.
+
+Never use a real Discord bot token in the emulator settings. The MIT package is an independent mock and is not affiliated with Discord.

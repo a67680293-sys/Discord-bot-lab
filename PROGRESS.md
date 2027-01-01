@@ -154,3 +154,14 @@ A ChatGPT-first Discord.js bot simulator with a Discord-inspired interface, isol
 - Expanded the Discord API UI with local/upstream modes, route entries for interaction callbacks and webhook response flows, and request examples that change with the selected route.
 - Added regression tests for interaction reply/follow-up, deferred edit, duplicate acknowledgment, unknown interaction, autocomplete/modal callback acknowledgements, and safe path validation.
 - Important: Fauxcord's Gateway is a persistent WebSocket service and cannot be hosted as a normal Vercel serverless route; this bridge only forwards REST HTTP. No upstream instance is configured in the current Vercel project.
+
+
+## Stage 1F — Licensed emulator integration
+
+- Verified via MewCP that anatolyben/discord-test-server has a root MIT LICENSE and package metadata declaring MIT, Node.js >=20, and one runtime dependency. Its README documents REST v10, Gateway WebSocket, interactions, OAuth2, CDN and a control API.
+- Replaced the earlier Fauxcord proxy with an optional discord-test-server REST bridge. It uses server-side DISCORD_TEST_SERVER_URL and DISCORD_TEST_SERVER_TOKEN plus a 24+ character DISCORD_TEST_SERVER_PROXY_KEY required from the browser. The key comparison is timing-safe; the browser key is never stored in localStorage.
+- The upstream path is restricted to /api/v10; official Discord domains, redirects, URL injection, oversized responses and unsafe origins are blocked. The bridge is not active until server-side environment variables are configured.
+- The Discord API UI offers external mode, a manual REST path override for upstream-specific IDs and a check-connection button. Local demo state remains separate from remote upstream state.
+- The fake server's unauthenticated /_fake control API must be blocked by the upstream host's reverse proxy/access policy. Vercel does not proxy persistent Gateway WebSockets.
+- Fauxcord's inspected repository had no LICENSE file and declared package.json private; Glideapps fake-discord had no root LICENSE found. Neither is selected for redistribution. SimCord is MIT but targets Python discord.py; Librecord is AGPL-3.0 full-server software.
+- No external test-server instance has been provisioned, and no Vercel environment secrets were set because the URL, fake token and proxy key do not exist in the project. Until configured, external mode intentionally reports a not-enabled status. Full upstream REST+Gateway verification remains blocked until a persistent server is deployed.

@@ -53,8 +53,8 @@ All preview and discovery behavior is either local UI or heuristic source analys
 
 ## Discord API compatibility lab
 
-The Studio's **Discord API** tab runs a partial REST v10 adapter at `POST /api/discord-emulator`. It supports selected identity, guild/channel, message, reaction and guild-command routes with Discord-shaped errors and 429/500 fault injection. Use fake `sim_*` or `test_*` tokens only. It does not implement Gateway WebSocket or full API parity. See [docs/DISCORD_API_EMULATOR.md](docs/DISCORD_API_EMULATOR.md).
+The Studio's **Discord API** tab runs a partial REST v10 adapter at POST /api/discord-emulator and can optionally proxy REST calls to a separately hosted MIT [discord-test-server](https://github.com/anatolyben/discord-test-server). Upstream mode is server-side configured and protected by a browser-session proxy key. The test server's Gateway WebSocket must be reached directly on its persistent host; Vercel does not proxy it. See [docs/DISCORD_API_EMULATOR.md](docs/DISCORD_API_EMULATOR.md).
 
 
 ### Discord API integration modes
-The Discord API page now supports a built-in partial REST v10 simulator plus an optional server-side Fauxcord REST bridge. The bridge is inactive until `FAUXCORD_BASE_URL` and a dedicated fake `FAUXCORD_TEST_TOKEN` are configured in Vercel. It never reads endpoint URLs or tokens from the browser, and does not proxy Gateway WebSockets. See [docs/DISCORD_API_EMULATOR.md](docs/DISCORD_API_EMULATOR.md).
+The Discord API page supports a built-in partial REST v10 simulator and an optional server-side bridge to MIT discord-test-server. It is inactive until DISCORD_TEST_SERVER_URL, DISCORD_TEST_SERVER_TOKEN and DISCORD_TEST_SERVER_PROXY_KEY are set in Vercel. It never reads the external URL/token from the browser and does not proxy Gateway WebSockets. See [docs/DISCORD_API_EMULATOR.md](docs/DISCORD_API_EMULATOR.md).
