@@ -40,3 +40,10 @@ test('upstream origin blocks official Discord and requires a bare HTTPS origin',
   assert.throws(() => parseDiscordTestServerOrigin('https://mock.example.test/path'));
   assert.throws(() => parseDiscordTestServerOrigin('https://mock.example.test/?x=1'));
 });
+
+test('external proxy refuses requests without a browser proxy key before network access', async () => {
+  const { proxyDiscordTestServer } = require('../api/discord-emulator');
+  const result = await proxyDiscordTestServer({ method: 'GET', path: '/api/v10/users/@me' });
+  assert.ok([403, 503].includes(result.status));
+  assert.notEqual(result.status, 200);
+});
