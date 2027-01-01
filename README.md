@@ -37,4 +37,4 @@ The MCP endpoint also rejects requests above 360 KB and batches with more than t
 
 ## Verification
 
-Run `npm install` and `npm test` under Node.js 22. The GitHub Actions workflow could not be created in this session: the connected GitHub integration returned 403 (resource not accessible) for new workflow files. No active CI workflow is claimed. Until repository permissions are fixed, run `npm install --no-audit --no-fund && npm test` manually in Node.js 22. A passing simulation is not proof of real Discord compatibility.
+Run `npm install` and `npm test` under Node.js 22. Workflow creation was attempted through both the GitHub connector and MewCP; GitHub rejected the writes (403 / 404), so no active CI workflow or green CI run is claimed. Run `npm install --no-audit --no-fund && npm test` manually under Node.js 22 when possible. A passing simulation is not proof of real Discord compatibility. Latest hosted Bot Lab probe ran 15 Thuku command scenarios with 15/15 assertions passing, plus a successful simulated economy transfer; see `PROGRESS.md` for exact coverage and exclusions.
