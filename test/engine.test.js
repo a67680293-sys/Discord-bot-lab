@@ -171,3 +171,91 @@ test('public API route rejects non-JSON upstream responses', async () => {
     assert.match(res.body.error, /valid JSON/i);
   } finally { global.fetch = originalFetch; }
 });
+
+
+test('CommonJS require.resolve and cache eviction work for modular bot files', async () => {
+  const code = \`const { Client, GatewayIntentBits } = require('discord.js');
+const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+client.once('ready', async () => {
+  const file = require.resolve('./commands/ping.js');
+  const first = require('./commands/ping.js');
+  delete require.cache[file];
+  const evicted = !require.cache[file];
+  const second = require('./commands/ping.js');
+  await client.channels.cache.find((c) => c.name === 'general')
+    .send([file, first.value, evicted, second.value].join('|'));
+});
+client.login('SIMULATOR_ONLY');\`;
+  const result = await run({
+    files: {
+      'index.js': code,
+      'commands/ping.js': "globalThis.loadCounter = (globalThis.loadCounter || 0) + 1; module.exports = { value: globalThis.loadCounter };"
+    },
+    actions: []
+  });
+  assert.equal(result.errors.length, 0, result.errors.map((e) => e.message).join('\\n'));
+  assert.ok(result.messages.some((m) => m.content === 'commands/ping.js|1|true|2'));
+});
+
+test('virtual filesystem supports sync and promise-based atomic writes', async () => {
+  const code = \`const { Client, GatewayIntentBits } = require('discord.js');
+const fsSync = require('fs');
+const fs = require('fs').promises;
+const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+client.once('ready', async () => {
+  const fd = fsSync.openSync('tmp.json', 'w');
+  fsSync.writeFileSync(fd, 'sync');
+  fsSync.fsyncSync(fd);
+  fsSync.closeSync(fd);
+  fsSync.renameSync('tmp.json', 'state.json');
+  const handle = await fs.open('state.json', 'a');
+  await handle.writeFile('+async');
+  await handle.sync();
+  await handle.close();
+  const value = await fs.readFile('state.json', 'utf8');
+  await fs.writeFile('extra.json', 'saved');
+  const exists = fsSync.existsSync('extra.json');
+  await fs.unlink('extra.json');
+  await client.channels.cache.find((c) => c.name === 'general')
+    .send(value + '|exists=' + exists);
+});
+client.login('SIMULATOR_ONLY');\`;
+  const result = await run({ files: { 'index.js': code }, actions: [] });
+  assert.equal(result.errors.length, 0, result.errors.map((e) => e.message).join('\\n'));
+  assert.ok(result.messages.some((m) => m.content === 'sync+async|exists=true'));
+});
+
+test('offline dependency adapters are explicit and never require live network access', async () => {
+  const code = \`const { Client, GatewayIntentBits, AttachmentBuilder, InteractionType, AuditLogEvent } = require('discord.js');
+const crypto = require('crypto');
+const express = require('express');
+const canvas = require('@napi-rs/canvas');
+const Groq = require('groq-sdk');
+const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+client.once('ready', async () => {
+  const app = express();
+  app.use(express.json());
+  app.post('/health', () => {});
+  app.listen(8080);
+  canvas.createCanvas(16, 16).getContext('2d').fillRect(0, 0, 4, 4);
+  const attachment = new AttachmentBuilder(new Uint8Array(0), { name: 'simulated.png' });
+  let aiBlocked = false;
+  try { await new Groq().chat.completions.create({}); }
+  catch (error) { aiBlocked = /disabled/i.test(error.message); }
+  const same = crypto.timingSafeEqual([1, 2], [1, 2]);
+  await client.channels.cache.find((c) => c.name === 'general').send([
+    'same=' + same,
+    'modal=' + InteractionType.ModalSubmit,
+    'delete=' + AuditLogEvent.MessageDelete,
+    'attachment=' + attachment.toJSON().name,
+    'aiBlocked=' + aiBlocked
+  ].join('|'));
+});
+client.login('SIMULATOR_ONLY');\`;
+  const result = await run({ files: { 'index.js': code }, actions: [] });
+  assert.equal(result.errors.length, 0, result.errors.map((e) => e.message).join('\\n'));
+  assert.ok(result.messages.some((m) => m.content === 'same=true|modal=5|delete=72|attachment=simulated.png|aiBlocked=true'));
+  assert.ok(result.warnings.some((w) => /Express routes are registered only/.test(w)));
+  assert.ok(result.warnings.some((w) => /Canvas calls are no-ops/.test(w)));
+  assert.ok(result.warnings.some((w) => /Groq SDK requests are blocked/.test(w)));
+});
