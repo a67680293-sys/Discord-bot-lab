@@ -150,7 +150,7 @@ A ChatGPT-first Discord.js bot simulator with a Discord-inspired interface, isol
 ## Stage 1E — Interaction callbacks and optional Fauxcord bridge (2027-01-01)
 
 - Extended the simulated REST adapter with interaction callbacks for initial replies, deferred replies, deferred component updates, autocomplete acknowledgements, and modal acknowledgements. Added original-response GET/PATCH/DELETE and follow-up webhooks, with duplicate-acknowledgement errors and ephemeral flags.
-- Added a server-side, opt-in Fauxcord HTTP bridge. It is constrained to `/api/v10/*`, uses HTTPS origin configuration, a server-only fake token, manual redirect blocking, a 5-second timeout and 256 KB response limit. The bridge is **not active** until an operator deploys Fauxcord separately and configures `FAUXCORD_BASE_URL` and `FAUXCORD_TEST_TOKEN`.
+- Initially added an external REST mock bridge, then replaced it with the licensed discord-test-server bridge in Stage 1F below. The deprecated Fauxcord implementation is no longer in the current adapter.
 - Expanded the Discord API UI with local/upstream modes, route entries for interaction callbacks and webhook response flows, and request examples that change with the selected route.
 - Added regression tests for interaction reply/follow-up, deferred edit, duplicate acknowledgment, unknown interaction, autocomplete/modal callback acknowledgements, and safe path validation.
 - Important: Fauxcord's Gateway is a persistent WebSocket service and cannot be hosted as a normal Vercel serverless route; this bridge only forwards REST HTTP. No upstream instance is configured in the current Vercel project.
@@ -165,3 +165,14 @@ A ChatGPT-first Discord.js bot simulator with a Discord-inspired interface, isol
 - The fake server's unauthenticated /_fake control API must be blocked by the upstream host's reverse proxy/access policy. Vercel does not proxy persistent Gateway WebSockets.
 - Fauxcord's inspected repository had no LICENSE file and declared package.json private; Glideapps fake-discord had no root LICENSE found. Neither is selected for redistribution. SimCord is MIT but targets Python discord.py; Librecord is AGPL-3.0 full-server software.
 - No external test-server instance has been provisioned, and no Vercel environment secrets were set because the URL, fake token and proxy key do not exist in the project. Until configured, external mode intentionally reports a not-enabled status. Full upstream REST+Gateway verification remains blocked until a persistent server is deployed.
+
+
+## Stage 1F — Licensed emulator integration
+
+- Verified via MewCP that anatolyben/discord-test-server has a root MIT LICENSE and package metadata declaring MIT, Node.js >=20, one runtime dependency, REST v10, Gateway WebSocket, interactions, OAuth2, CDN and test-control API.
+- Replaced the earlier Fauxcord proxy with an optional discord-test-server REST bridge. It uses server-side DISCORD_TEST_SERVER_URL and DISCORD_TEST_SERVER_TOKEN plus a 24+ character DISCORD_TEST_SERVER_PROXY_KEY required from the browser. The key comparison is timing-safe and the key is not stored in localStorage.
+- The upstream route is restricted to /api/v10; official Discord domains, redirects, unsafe origins, URL injection and oversized responses are blocked. The proxy has a five-second timeout. The upstream remains inactive until server-side environment variables are configured.
+- Added manual route override and a Check external server action. Local demo counters are separated from the upstream's independent state.
+- Documented that the test server's unauthenticated /_fake control API must be blocked by the upstream host's reverse proxy/access policy. Vercel does not proxy persistent Gateway WebSockets.
+- Fauxcord's inspected repository had no LICENSE and declared package.json private; the GlideApps fake-discord repository had no root LICENSE found. Neither is selected for redistribution. SimCord is MIT but targets Python discord.py; Librecord is AGPL-3.0 full-server software.
+- No upstream server was provisioned or Vercel environment secrets set in this deployment. Until configured, external mode intentionally reports the upstream as not enabled. Full upstream REST+Gateway verification remains blocked until a persistent server is hosted.

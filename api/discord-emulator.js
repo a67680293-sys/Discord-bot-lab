@@ -53,6 +53,7 @@ function selfTestV2() {
   check('unknown route and invalid message rejected',()=>{if(call('POST','/api/v10/unknown').status!==404)throw Error('unknown route accepted');if(call('POST','/api/v10/channels/100000000000000020/messages',{content:'x'.repeat(2001)}).status!==400)throw Error('long message accepted');});
   check('official Discord cannot be selected as upstream',()=>{let rejected=false;try{parseDiscordTestServerOrigin('https://discord.com');}catch(_){rejected=true;}if(!rejected)throw Error('official Discord host was allowed');});
   check('upstream origin rejects URL paths and queries',()=>{for(const u of ['https://mock.example.test/path','https://mock.example.test/?x=1']){let rejected=false;try{parseDiscordTestServerOrigin(u);}catch(_){rejected=true;}if(!rejected)throw Error('bad origin accepted: '+u);}});
+  check('proxy access key comparison rejects mismatches',()=>{const key='a'.repeat(32);if(!timingSafeSecretMatch(key,key))throw Error('correct key rejected');if(timingSafeSecretMatch(key,'b'.repeat(32)))throw Error('incorrect key accepted');});
   return {passed:tests.filter(t=>t.ok).length,failed:tests.filter(t=>!t.ok).length,tests};
 }
 
