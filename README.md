@@ -49,3 +49,8 @@ Run `npm install` and `npm test` under Node.js 22. Workflow creation was attempt
 - **Release** — a verification checklist that explicitly leaves real Discord integration unverified until tested against an authorized staging guild.
 
 All preview and discovery behavior is either local UI or heuristic source analysis. The studio does not send messages to Discord, and the simulator does not connect to a real Discord server.
+
+
+## Discord API compatibility lab
+
+The Studio's **Discord API** tab runs a partial REST v10 adapter at `POST /api/discord-emulator`. It supports selected identity, guild/channel, message, reaction and guild-command routes with Discord-shaped errors and 429/500 fault injection. Use fake `sim_*` or `test_*` tokens only. It does not implement Gateway WebSocket or full API parity. See [docs/DISCORD_API_EMULATOR.md](docs/DISCORD_API_EMULATOR.md).

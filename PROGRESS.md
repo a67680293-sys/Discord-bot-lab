@@ -135,3 +135,13 @@ A ChatGPT-first Discord.js bot simulator with a Discord-inspired interface, isol
 - A GET request to `/api/mcp` returned expected HTTP 405, confirming it requires POST; actual JSON-RPC POST tools/list and tools/call have **not** been verified live in this turn.
 - GitHub Actions workflow creation remains blocked by a 404 from the connected GitHub write integration. Full Node.js 22 `npm test`, browser-based phone/desktop interaction tests, and live Discord Gateway/REST tests remain unverified.
 - The private ChatGPT plugin was updated in place from version `0.4.1` to `0.4.2` with refreshed Studio/verification instructions. The plugin update does not itself prove that every ChatGPT client has reloaded the new skill/tool list.
+
+
+## Stage 1D — Discord REST API compatibility lab (2027-01-01)
+
+- Researched all four requested repositories. Fauxcord is the strongest JavaScript REST+Gateway mock candidate for a separately hosted integration service; Glideapps Fake Discord is a multi-tenant REST test service built for Fling; SimCord is an MIT-licensed in-process Python/discord.py simulator; Librecord is an AGPL-3.0 full self-hosted chat platform, not a lightweight test dependency.
+- Added `POST /api/discord-emulator`, a bounded stateless Vercel adapter with Discord-shaped REST v10 responses, isolated seeded test world, simulator-only tokens, stateful message create/list/edit/delete, guild/channel reads, reaction writes, guild command overwrite, and injected 429/500 failures.
+- Added a Discord API panel with request route/method/body builder, fault injection, response inspector, request history, state counts, reset, and links to the four projects.
+- Added automated tests for auth isolation, message persistence, edit/delete, command validation, unknown routes, size limits and rate-limit behavior.
+- This is an independent partial implementation; no code from those repositories was vendored. It is not a full Discord clone and its outer POST envelope is not a drop-in REST base URL for arbitrary unmodified bots. Gateway WebSocket, OAuth2, voice, CDN upload and full permissions remain unimplemented.
+- For full fidelity, run Fauxcord or discord-test-server as a separate long-running service; Vercel hosts the Studio and stateless adapter, not a persistent Gateway server.
