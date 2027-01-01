@@ -176,3 +176,9 @@ A ChatGPT-first Discord.js bot simulator with a Discord-inspired interface, isol
 - Documented that the test server's unauthenticated /_fake control API must be blocked by the upstream host's reverse proxy/access policy. Vercel does not proxy persistent Gateway WebSockets.
 - Fauxcord's inspected repository had no LICENSE and declared package.json private; the GlideApps fake-discord repository had no root LICENSE found. Neither is selected for redistribution. SimCord is MIT but targets Python discord.py; Librecord is AGPL-3.0 full-server software.
 - No upstream server was provisioned or Vercel environment secrets set in this deployment. Until configured, external mode intentionally reports the upstream as not enabled. Full upstream REST+Gateway verification remains blocked until a persistent server is hosted.
+
+
+## Stage 1G — API Lab clarity and open-source comparison
+- Added an in-app comparison of the four researched projects and the reasons the MIT discord-test-server is selected for optional external REST integration.
+- Corrected the API Lab introduction: local mode uses a browser-carried virtual world; external mode sends REST calls to the configured fake test server, never to official Discord.
+- The external Gateway still requires direct connection to the separate persistent test-server host; Vercel does not proxy it.
