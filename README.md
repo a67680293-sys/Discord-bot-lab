@@ -3,7 +3,7 @@
 Runs Discord.js-style bot code in a QuickJS sandbox against a fake Discord server. No real token and no real Discord connection.
 
 - Web app: https://discord-bot-lab-simulator.vercel.app/
-- MCP endpoint: `/api/mcp` (tools: `get_lab_guide`, `validate_bot_files`, `run_bot`, `run_tests`, `compare_bot_runs`, `screenshot_bot`, `open_bot_lab`)
+- MCP endpoint: `/api/mcp` (tools include `get_lab_guide`, `validate_bot_files`, `run_bot`, `run_tests`, `compare_bot_runs`, `analyze_bot_project`, `build_project_context`, `inspect_command`, `trace_command_execution`, `find_related_files`, `get_dependency_graph`, `audit_bot_project`, `benchmark_bot`, `screenshot_bot`, `open_bot_lab`)
 - Health: https://discord-bot-lab-simulator.vercel.app/api/health
 - ChatGPT operating guide: [CHATGPT_GUIDE.md](CHATGPT_GUIDE.md)
 - Progress and known gaps: [PROGRESS.md](PROGRESS.md)
@@ -38,3 +38,14 @@ The MCP endpoint also rejects requests above 360 KB and batches with more than t
 ## Verification
 
 Run `npm install` and `npm test` under Node.js 22. Workflow creation was attempted through both the GitHub connector and MewCP; GitHub rejected the writes (403 / 404), so no active CI workflow or green CI run is claimed. Run `npm install --no-audit --no-fund && npm test` manually under Node.js 22 when possible. A passing simulation is not proof of real Discord compatibility. Latest hosted Bot Lab probe ran 15 Thuku command scenarios with 15/15 assertions passing, plus a successful simulated economy transfer; see `PROGRESS.md` for exact coverage and exclusions.
+
+
+## Studio pages
+
+- **Commands** — heuristic slash-command discovery, source file/line references, filtering, and a starter command-file generator.
+- **Preview** — Discord-like embed editor with title, description, color, footer, field, inline layout, emoji-rich component examples, and copyable message JSON.
+- **API Lab** — separates deterministic offline fixtures from fixed allow-listed live GET checks; no arbitrary URL input.
+- **Coverage** — maps detected registrations to source files and test references. It is a heuristic map, not instrumented line/branch coverage.
+- **Release** — a verification checklist that explicitly leaves real Discord integration unverified until tested against an authorized staging guild.
+
+All preview and discovery behavior is either local UI or heuristic source analysis. The studio does not send messages to Discord, and the simulator does not connect to a real Discord server.

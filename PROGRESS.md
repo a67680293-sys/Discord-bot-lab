@@ -119,3 +119,19 @@ A ChatGPT-first Discord.js bot simulator with a Discord-inspired interface, isol
 - Test isolation deliberately substituted offline stubs for Thuku's `item-audit.js`, `ai-provider.js`, and `ai-tools.js`, and used an empty virtual database. The real item-audit engine, AI provider responses, actual HTTP/webhooks, genuine canvas output, and real Discord Gateway/REST were **not** covered.
 - Three Node regression tests were added for CommonJS cache behavior, sync/async virtual FS writes, and offline adapters. Their source passed a syntax-only check and equivalent behaviors passed the hosted simulator probe; the complete `npm test` suite still has **not** been executed under Node.js 22.
 - GitHub Actions workflow creation was attempted through MewCP but GitHub returned 404 while creating the workflow tree; an earlier write attempt also received 403. No active CI workflow or green CI run is claimed. Live health endpoint remained HTTP 200 and explicitly reports `realDiscordConnected: false`.
+
+
+## Stage 1C — Studio UI and repository MCP tools (2027-01-01)
+
+- Added dedicated Commands, Preview, API Lab, Coverage, and Release panels to `public/index.html`, keeping the existing Code, Tests, Brain, Logs, AI Guide and Members workflows.
+- Commands scans source text for common slash-command registration patterns, shows file/line evidence, supports filtering, and can generate a starter command module in the local workspace. Dynamic command registration can be missed; the scaffold must be connected to the project's loader.
+- Preview adds a Discord-like embed form, emoji-rich component examples, and copyable message JSON. The preview buttons are illustrative and are not connected to Discord.
+- API Lab separates deterministic offline API fixtures from fixed allow-listed live GET quick checks. It does not permit arbitrary target URLs or write requests.
+- Coverage maps detected command registrations and test references. It is not instrumented code coverage.
+- Release checklist separates local/simulated evidence from live Discord verification.
+- Added MCP source tools `inspect_command`, `trace_command_execution`, `find_related_files`, and `get_dependency_graph`; added three regression cases for the new MCP tool contracts and evidence output.
+- GitHub push succeeded at commit `058d0122f3e44738b9e8f3102e7b7acb4886ed9f`; Vercel reported the matching production deployment `READY`. The health endpoint returned HTTP 200 and explicitly reports `realDiscordConnected: false`.
+- A dedicated simulator scenario verified an emoji-rich ticket embed and button: **1 passed, 0 failed**. A combined validation/test/screenshot call timed out and is not counted as a pass.
+- A GET request to `/api/mcp` returned expected HTTP 405, confirming it requires POST; actual JSON-RPC POST tools/list and tools/call have **not** been verified live in this turn.
+- GitHub Actions workflow creation remains blocked by a 404 from the connected GitHub write integration. Full Node.js 22 `npm test`, browser-based phone/desktop interaction tests, and live Discord Gateway/REST tests remain unverified.
+- The private ChatGPT plugin was updated in place from version `0.4.1` to `0.4.2` with refreshed Studio/verification instructions. The plugin update does not itself prove that every ChatGPT client has reloaded the new skill/tool list.
