@@ -41,8 +41,8 @@ function interactionEditMessage(message, body) {
 function selfTestV2() {
   const tests = [];
   const check = (name, fn) => { try { fn(); tests.push({name, ok:true}); } catch (e) { tests.push({name, ok:false, error:String(e && e.message || e)}); } };
-  const call = (method,path,body={},world=seed(),extra={}) => routeRequest({method,path,body,world,authorization:'Bot sim_selftest',...extra});
-  check('identity and fake-token guard',()=>{if(call('GET','/api/v10/users/@me').data.username!=='ThukuSim')throw Error('identity mismatch');if(routeRequest({method:'GET',path:'/api/v10/users/@me',world:seed(),authorization:'Bot real-token-example'}).status!==401)throw Error('real-looking token accepted');});
+  const call = (method,path,body={},world=seed(),extra={}) => route({method,path,body,world,authorization:'Bot sim_selftest',...extra});
+  check('identity and fake-token guard',()=>{if(call('GET','/api/v10/users/@me').data.username!=='ThukuSim')throw Error('identity mismatch');if(route({method:'GET',path:'/api/v10/users/@me',world:seed(),authorization:'Bot real-token-example'}).status!==401)throw Error('real-looking token accepted');});
   check('stateful messages',()=>{const a=call('POST','/api/v10/channels/100000000000000020/messages',{content:'🌍 hello'});const b=call('GET','/api/v10/channels/100000000000000020/messages',{},a.world);if(a.status!==200||b.data.length!==1||b.data[0].content!=='🌍 hello')throw Error('message persistence failed');});
   check('command overwrite',()=>{const a=call('PUT','/api/v10/applications/100000000000000001/guilds/100000000000000010/commands',[{name:'ping',description:'Ping'}]);if(a.status!==200||a.data.length!==1)throw Error('command registration failed');});
   check('rate limit fixture',()=>{if(call('GET','/api/v10/users/@me',{},seed(),{fault:'429'}).status!==429)throw Error('rate limit missing');});
