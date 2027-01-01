@@ -210,7 +210,7 @@ S.checkpoints = Array.isArray(S.checkpoints) ? S.checkpoints : [];
 let R = { messages: [], commands: [], channels: [{ name: 'general' }], members: [], roles: [], errors: [], logs: [], warnings: [], events: [] };
 let testResult = null, brainResult = null, brainContext = null, benchmarkResult = null, brainQuery = '', fileFilter = '', panel = '', busy = false, widget = false, dismissedModal = '', editPending = false, editTimer = null;
 let commandFilter = '', coverageFilter = '';
-let embedDraft = { color: 5793266, title: '🎫 Support Center', description: 'Need help? Choose an action below and our team will guide you.', fields: [{ name: '📌 Before opening a ticket', value: 'Describe the issue clearly and include useful context.', inline: true }, { name: '⏱️ Response time', value: 'Staff will respond as soon as possible.', inline: true }], footer: { text: 'Discord Bot Lab · Preview only' } };
+let embedDraft = { color: 5793266, title: '🎫 Support Center', description: 'Need help? Choose an action below and our team will guide you.', author: { name: 'Thuku Support', url: '', icon_url: '' }, fields: [{ name: '📌 Before opening a ticket', value: 'Describe the issue clearly and include useful context.', inline: true }, { name: '⏱️ Response time', value: 'Staff will respond as soon as possible.', inline: true }], footer: { text: 'Discord Bot Lab · Preview only' }, thumbnail: { url: '' }, image: { url: '' }, timestamp: false };
 const undoStack = [], redoStack = [];
 const STARTED = Date.now();
 const save = () => store.set(S);
@@ -489,14 +489,30 @@ function discoverCommands() {
   return found.sort((a, b) => a.name.localeCompare(b.name) || a.file.localeCompare(b.file) || a.line - b.line);
 }
 function readEmbedDraft() {
-  const title = $('embedTitle'), description = $('embedDescription'), colorInput = $('embedColor'), footer = $('embedFooter'), fieldName = $('embedFieldName'), fieldValue = $('embedFieldValue'), inline = $('embedInline');
+  const title = $('embedTitle'), description = $('embedDescription'), colorInput = $('embedColor'), footer = $('embedFooter');
   if (!title || !description || !colorInput) return embedDraft;
+  const read = (id) => $(id)?.value?.trim() || '';
+  const fields = [...document.querySelectorAll('[data-embed-field]')].reduce((all, input) => {
+    const i = Number(input.dataset.index), key = input.dataset.key;
+    all[i] = all[i] || { name: '', value: '', inline: false };
+    if (key === 'inline') all[i].inline = input.checked;
+    else all[i][key] = input.value;
+    return all;
+  }, []).filter((f) => f && (f.name.trim() || f.value.trim())).slice(0, 25).map((f) => ({
+    name: f.name.trim().slice(0, 256) || 'Field',
+    value: f.value.trim().slice(0, 1024) || 'Field value',
+    inline: !!f.inline
+  }));
   embedDraft = {
     color: Number.parseInt(String(colorInput.value || '#5865f2').replace('#', ''), 16) || 5793266,
     title: title.value.slice(0, 256),
     description: description.value.slice(0, 4096),
-    fields: fieldName.value.trim() || fieldValue.value.trim() ? [{ name: fieldName.value.trim().slice(0,256) || 'Field', value: fieldValue.value.slice(0,1024) || 'Field value', inline: !!inline.checked }] : [],
-    footer: footer.value.trim() ? { text: footer.value.trim().slice(0,2048) } : undefined
+    author: read('embedAuthorName') ? { name: read('embedAuthorName').slice(0,256), ...(read('embedAuthorUrl') ? { url: read('embedAuthorUrl').slice(0,2048) } : {}), ...(read('embedAuthorIcon') ? { icon_url: read('embedAuthorIcon').slice(0,2048) } : {}) } : undefined,
+    fields,
+    footer: read('embedFooter') ? { text: read('embedFooter').slice(0,2048) } : undefined,
+    thumbnail: read('embedThumbnail') ? { url: read('embedThumbnail').slice(0,2048) } : undefined,
+    image: read('embedImage') ? { url: read('embedImage').slice(0,2048) } : undefined,
+    timestamp: $('embedTimestamp')?.checked ? new Date().toISOString() : undefined
   };
   return embedDraft;
 }
@@ -536,14 +552,19 @@ function renderPanel() {
       '<div class="card"><b>Rich message builder</b><div class="muted">Preview embeds, fields, colors, emoji and component buttons before translating the payload into your bot code. This is a local preview, not a live Discord message.</div></div>' +
       '<div class="preview-layout"><div class="studio-card"><h3>Embed properties</h3><div class="preview-fields">' +
       '<div class="full"><label for="embedTitle">Title (max 256)</label><input id="embedTitle" maxlength="256" value="' + esc(e.title || '') + '"></div>' +
-      '<div class="full"><label for="embedDescription">Description (max 4096)</label><textarea id="embedDescription" rows="5" maxlength="4096">' + esc(e.description || '') + '</textarea></div>' +
+      '<div class="full"><label for="embedDescription">Description (max 4096)</label><textarea id="embedDescription" rows="5" maxlength="4096">' + esc(e.description || '') + '</textarea><div class="muted">' + String((e.description || '').length) + '/4096 characters</div></div>' +
       '<div><label for="embedColor">Accent color</label><input id="embedColor" type="color" value="' + color(e.color || 5793266) + '"></div>' +
       '<div><label for="embedFooter">Footer</label><input id="embedFooter" maxlength="2048" value="' + esc(e.footer?.text || '') + '"></div>' +
-      '<div><label for="embedFieldName">Field name</label><input id="embedFieldName" maxlength="256" value="' + esc(e.fields?.[0]?.name || '') + '"></div>' +
-      '<div><label for="embedFieldValue">Field value</label><input id="embedFieldValue" maxlength="1024" value="' + esc(e.fields?.[0]?.value || '') + '"></div>' +
-      '<label class="full"><input id="embedInline" type="checkbox" ' + (e.fields?.[0]?.inline ? 'checked' : '') + ' style="width:auto"> Display field inline</label></div>' +
+      '<div class="full"><label for="embedAuthorName">Author name</label><input id="embedAuthorName" maxlength="256" value="' + esc(e.author?.name || '') + '"></div>' +
+      '<div><label for="embedAuthorUrl">Author URL</label><input id="embedAuthorUrl" type="url" value="' + esc(e.author?.url || '') + '" placeholder="https://…"></div>' +
+      '<div><label for="embedAuthorIcon">Author icon URL</label><input id="embedAuthorIcon" type="url" value="' + esc(e.author?.icon_url || '') + '" placeholder="https://…"></div>' +
+      '<div><label for="embedThumbnail">Thumbnail URL</label><input id="embedThumbnail" type="url" value="' + esc(e.thumbnail?.url || '') + '" placeholder="https://…"></div>' +
+      '<div><label for="embedImage">Large image URL</label><input id="embedImage" type="url" value="' + esc(e.image?.url || '') + '" placeholder="https://…"></div>' +
+      '<label class="full"><input id="embedTimestamp" type="checkbox" ' + (e.timestamp ? 'checked' : '') + ' style="width:auto"> Add timestamp</label></div>' +
+      '<div class="row"><button class="act gray" data-do="addembedfield">＋ Add field</button><span class="pill">' + (e.fields || []).length + '/25 fields</span></div>' +
+      '<div class="preview-fields">' + (e.fields || []).map((f, i) => '<div class="full studio-card"><div class="section"><b>Field ' + (i+1) + '</b><button class="tool" data-do="removeembedfield" data-index="' + i + '" aria-label="Remove field ' + (i+1) + '">Remove</button></div><label>Name</label><input data-embed-field data-index="' + i + '" data-key="name" maxlength="256" value="' + esc(f.name) + '"><label>Value</label><textarea data-embed-field data-index="' + i + '" data-key="value" rows="2" maxlength="1024">' + esc(f.value) + '</textarea><label><input data-embed-field data-index="' + i + '" data-key="inline" type="checkbox" ' + (f.inline ? 'checked' : '') + ' style="width:auto"> Inline field</label></div>').join('') + '</div>' +
       '<div class="row"><button class="act" data-do="refreshpreview">Update preview</button><button class="act gray" data-do="copyembed">Copy Discord JSON</button></div>' +
-      '<div class="muted">Limits shown here cover title, description, footer and field lengths. Check Discord’s current API rules before production use.</div></div>' +
+      '<div class="muted">This builder enforces common title/description/field length limits and a 25-field cap. It is a preview, not Discord API validation.</div></div>' +
       '<div class="discord-preview"><div class="muted"># bot-commands · Preview</div><div class="msg">' + avatar('Thuku', true) + '<div class="body"><span class="name">Thuku</span><span class="tag">APP</span><span class="time">Now</span>' + embed(e) +
       '<div class="row"><button class="btn s1" disabled>🎫 Open ticket</button><button class="btn s3" disabled>🪙 Transfer</button><button class="btn" disabled>🛡️ Staff help</button></div>' +
       '<div class="muted">Buttons are illustrative and disabled in this design preview.</div></div></div></div></div>' +
@@ -909,6 +930,8 @@ document.addEventListener('click', async (e) => {
       status('Command scaffold created. Connect it to your existing command loader before expecting it to register.');
     }); break;
     case 'refreshpreview': readEmbedDraft(); renderPanel(); status('Embed preview updated.'); break;
+    case 'addembedfield': readEmbedDraft(); if (embedDraft.fields.length >= 25) { status('Discord embeds support at most 25 fields.'); break; } embedDraft.fields.push({name:'New field',value:'Field value',inline:false}); renderPanel(); status('Field added.'); break;
+    case 'removeembedfield': readEmbedDraft(); embedDraft.fields.splice(Number(d.index),1); renderPanel(); status('Field removed.'); break;
     case 'copyembed': {
       const draft = readEmbedDraft();
       const payload = { embeds: [draft], components: [{ type: 1, components: [{ type: 2, style: 1, label: 'Open ticket', emoji: { name: '🎫' }, custom_id: 'ticket_open' }, { type: 2, style: 3, label: 'Confirm', emoji: { name: '✅' }, custom_id: 'confirm_action' }] }] };
