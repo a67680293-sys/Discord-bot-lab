@@ -54,3 +54,7 @@ All preview and discovery behavior is either local UI or heuristic source analys
 ## Discord API compatibility lab
 
 The Studio's **Discord API** tab runs a partial REST v10 adapter at `POST /api/discord-emulator`. It supports selected identity, guild/channel, message, reaction and guild-command routes with Discord-shaped errors and 429/500 fault injection. Use fake `sim_*` or `test_*` tokens only. It does not implement Gateway WebSocket or full API parity. See [docs/DISCORD_API_EMULATOR.md](docs/DISCORD_API_EMULATOR.md).
+
+
+### Discord API integration modes
+The Discord API page now supports a built-in partial REST v10 simulator plus an optional server-side Fauxcord REST bridge. The bridge is inactive until `FAUXCORD_BASE_URL` and a dedicated fake `FAUXCORD_TEST_TOKEN` are configured in Vercel. It never reads endpoint URLs or tokens from the browser, and does not proxy Gateway WebSockets. See [docs/DISCORD_API_EMULATOR.md](docs/DISCORD_API_EMULATOR.md).

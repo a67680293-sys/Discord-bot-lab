@@ -145,3 +145,12 @@ A ChatGPT-first Discord.js bot simulator with a Discord-inspired interface, isol
 - Added automated tests for auth isolation, message persistence, edit/delete, command validation, unknown routes, size limits and rate-limit behavior.
 - This is an independent partial implementation; no code from those repositories was vendored. It is not a full Discord clone and its outer POST envelope is not a drop-in REST base URL for arbitrary unmodified bots. Gateway WebSocket, OAuth2, voice, CDN upload and full permissions remain unimplemented.
 - For full fidelity, run Fauxcord or discord-test-server as a separate long-running service; Vercel hosts the Studio and stateless adapter, not a persistent Gateway server.
+
+
+## Stage 1E — Interaction callbacks and optional Fauxcord bridge (2027-01-01)
+
+- Extended the simulated REST adapter with interaction callbacks for initial replies, deferred replies, deferred component updates, autocomplete acknowledgements, and modal acknowledgements. Added original-response GET/PATCH/DELETE and follow-up webhooks, with duplicate-acknowledgement errors and ephemeral flags.
+- Added a server-side, opt-in Fauxcord HTTP bridge. It is constrained to `/api/v10/*`, uses HTTPS origin configuration, a server-only fake token, manual redirect blocking, a 5-second timeout and 256 KB response limit. The bridge is **not active** until an operator deploys Fauxcord separately and configures `FAUXCORD_BASE_URL` and `FAUXCORD_TEST_TOKEN`.
+- Expanded the Discord API UI with local/upstream modes, route entries for interaction callbacks and webhook response flows, and request examples that change with the selected route.
+- Added regression tests for interaction reply/follow-up, deferred edit, duplicate acknowledgment, unknown interaction, autocomplete/modal callback acknowledgements, and safe path validation.
+- Important: Fauxcord's Gateway is a persistent WebSocket service and cannot be hosted as a normal Vercel serverless route; this bridge only forwards REST HTTP. No upstream instance is configured in the current Vercel project.
