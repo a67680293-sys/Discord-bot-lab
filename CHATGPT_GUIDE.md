@@ -71,7 +71,7 @@ When available, prefer the tool results for bot execution, tests, screenshots, a
 Do not claim the model can click every UI element merely because the page has buttons. Use supported MCP tools for deterministic control, and browser/computer interaction only when those tools are actually available.
 
 ## Compatibility boundaries
-Current runtime documentation describes Discord.js CommonJS in a QuickJS sandbox. Do not assume arbitrary npm packages, native modules, Python, voice, database persistence, outbound APIs, or every Discord API v14 feature works. Verify support in the current runtime and test suite before promising it.
+Current runtime documentation describes Discord.js CommonJS in a QuickJS sandbox. Supported offline adapters include crypto.timingSafeEqual (comparison only), express route registration (no HTTP listener or webhook execution), @napi-rs/canvas placeholder rendering (not true image output), and groq-sdk blocked-provider errors. These adapters make no network calls and do not validate HTTP/webhook behavior, cryptographic strength, true image rendering, or live AI responses. Other npm packages, native modules, Python, voice, database persistence, outbound APIs, and some Discord API v14 features remain unsupported; verify support in the runtime and tests before promising it.
 
 ## Completion criteria
 A feature is complete only when:
