@@ -92,21 +92,21 @@ A ChatGPT-first Discord.js bot simulator with a Discord-inspired interface, isol
 - Verification still required after CI runs: confirm workflow success, live MCP tools/list, browser interactions on mobile, and production behavior after Vercel finishes deploying.
 
 ## Latest verified deployment — 2027-01-01
-- MewCP Vercel project: \`discord-bot-lab-simulator\` (\`prj_rR6zCKOD9vnWyyRnMaLAYNEVfuNH\`).
-- Latest observed production deployment: \`dpl_3dSYQTahGAdt9g4xfQNDDrcnfsxn\`, commit \`31174ab86c8ea3ce841f76a37e561ff7e26f2df2\`, state \`READY\`.
+- MewCP Vercel project: `discord-bot-lab-simulator` (`prj_rR6zCKOD9vnWyyRnMaLAYNEVfuNH`).
+- Latest observed production deployment: `dpl_3dSYQTahGAdt9g4xfQNDDrcnfsxn`, commit `31174ab86c8ea3ce841f76a37e561ff7e26f2df2`, state `READY`.
 - Deployment URL: https://discord-bot-lab-simulator-pwenc79np-thuku1.vercel.app
-- MewCP HTTP checks: deployed UI returned \`200 OK\` and contained the Repository Brain panel, “Run audit + tests”, benchmark controls, editor undo/redo, checkpoints and context builder. \`/api/health\` returned \`200 OK\` with \`mode: simulated\`, QuickJS runtime and \`realDiscordConnected: false\`.
-- The MCP endpoint's GET response was \`405 Method Not Allowed\`, as expected for this JSON-RPC endpoint; it instructs clients to send JSON-RPC with POST. The available MewCP Vercel fetch operation only performs GET, so live \`tools/list\` / \`tools/call\` POST verification is **not confirmed**.
-- Vercel build events show a completed build and deployment. The only surfaced warning is intentional runtime selection: \`package.json\` requires Node.js 22.x while the project setting says 26.x.
-- Static JavaScript/source checks passed for \`public/index.html\`, \`api/mcp.js\`, \`lib/analyzer.js\`, \`lib/engine.js\` and relevant test sources. A manual analyzer harness passed 13 focused assertions. This is **not** the same as running \`npm test\`.
-- Full \`npm test\` under clean Node 22 remains **not run** in this session: required packages are not installed locally and network DNS is unavailable; no Vercel sandbox was created without confirmed authorization for any potentially billable execution.
-- GitHub Actions is **not active** because the connected GitHub integration returned 403 for writes to \`.github/workflows\`. README documents this; no green CI run is claimed.
+- MewCP HTTP checks: deployed UI returned `200 OK` and contained the Repository Brain panel, “Run audit + tests”, benchmark controls, editor undo/redo, checkpoints and context builder. `/api/health` returned `200 OK` with `mode: simulated`, QuickJS runtime and `realDiscordConnected: false`.
+- The MCP endpoint's GET response was `405 Method Not Allowed`, as expected for this JSON-RPC endpoint; it instructs clients to send JSON-RPC with POST. The available MewCP Vercel fetch operation only performs GET, so live `tools/list` / `tools/call` POST verification is **not confirmed**.
+- Vercel build events show a completed build and deployment. The only surfaced warning is intentional runtime selection: `package.json` requires Node.js 22.x while the project setting says 26.x.
+- Static JavaScript/source checks passed for `public/index.html`, `api/mcp.js`, `lib/analyzer.js`, `lib/engine.js` and relevant test sources. A manual analyzer harness passed 13 focused assertions. This is **not** the same as running `npm test`.
+- Full `npm test` under clean Node 22 remains **not run** in this session: required packages are not installed locally and network DNS is unavailable; no Vercel sandbox was created without confirmed authorization for any potentially billable execution.
+- GitHub Actions is **not active** because the connected GitHub integration returned 403 for writes to `.github/workflows`. README documents this; no green CI run is claimed.
 - Actual mobile/desktop browser interactions remain unverified because the connected browser requires an originating browser context that was not available.
-- The existing private ChatGPT plugin was updated in place to version \`0.4.0\` and its \`mcp.json\` points to the deployed endpoint. Its connection/tools still need verification from an actual plugin-capable ChatGPT session.
+- The existing private ChatGPT plugin was updated in place to version `0.4.0` and its `mcp.json` points to the deployed endpoint. Its connection/tools still need verification from an actual plugin-capable ChatGPT session.
 
 ## Stage 1B additions
 - Repository Brain: static file inventory, symbols, local-import resolution, event/command/test heuristics, security-oriented findings, bounded query-ranked context and secret-file exclusion/redaction.
-- MCP: \`analyze_bot_project\`, \`build_project_context\`, \`audit_bot_project\`, and \`benchmark_bot\`; more useful category-level before/after diff evidence; audit status now fails on startup errors or critical/high findings.
+- MCP: `analyze_bot_project`, `build_project_context`, `audit_bot_project`, and `benchmark_bot`; more useful category-level before/after diff evidence; audit status now fails on startup errors or critical/high findings.
 - UI: filterable file list, add/rename/move/delete paths, undo/redo for editor changes, up to 10 manual browser-local checkpoints, full audit + scenario tests, context-pack controls and a bounded benchmark action.
 - Additional regression cases added for analysis/context redaction, endpoint size/batch limits, audit failures and before/after category changes. These test files are syntax-checked but the full Node test suite still needs execution in CI or a clean local environment.
 
