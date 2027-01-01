@@ -174,7 +174,7 @@ test('public API route rejects non-JSON upstream responses', async () => {
 
 
 test('CommonJS require.resolve and cache eviction work for modular bot files', async () => {
-  const code = \`const { Client, GatewayIntentBits } = require('discord.js');
+  const code = `const { Client, GatewayIntentBits } = require('discord.js');
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 client.once('ready', async () => {
   const file = require.resolve('./commands/ping.js');
@@ -185,7 +185,7 @@ client.once('ready', async () => {
   await client.channels.cache.find((c) => c.name === 'general')
     .send([file, first.value, evicted, second.value].join('|'));
 });
-client.login('SIMULATOR_ONLY');\`;
+client.login('SIMULATOR_ONLY');`;
   const result = await run({
     files: {
       'index.js': code,
@@ -193,12 +193,12 @@ client.login('SIMULATOR_ONLY');\`;
     },
     actions: []
   });
-  assert.equal(result.errors.length, 0, result.errors.map((e) => e.message).join('\\n'));
+  assert.equal(result.errors.length, 0, result.errors.map((e) => e.message).join('\n'));
   assert.ok(result.messages.some((m) => m.content === 'commands/ping.js|1|true|2'));
 });
 
 test('virtual filesystem supports sync and promise-based atomic writes', async () => {
-  const code = \`const { Client, GatewayIntentBits } = require('discord.js');
+  const code = `const { Client, GatewayIntentBits } = require('discord.js');
 const fsSync = require('fs');
 const fs = require('fs').promises;
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
@@ -219,14 +219,14 @@ client.once('ready', async () => {
   await client.channels.cache.find((c) => c.name === 'general')
     .send(value + '|exists=' + exists);
 });
-client.login('SIMULATOR_ONLY');\`;
+client.login('SIMULATOR_ONLY');`;
   const result = await run({ files: { 'index.js': code }, actions: [] });
-  assert.equal(result.errors.length, 0, result.errors.map((e) => e.message).join('\\n'));
+  assert.equal(result.errors.length, 0, result.errors.map((e) => e.message).join('\n'));
   assert.ok(result.messages.some((m) => m.content === 'sync+async|exists=true'));
 });
 
 test('offline dependency adapters are explicit and never require live network access', async () => {
-  const code = \`const { Client, GatewayIntentBits, AttachmentBuilder, InteractionType, AuditLogEvent } = require('discord.js');
+  const code = `const { Client, GatewayIntentBits, AttachmentBuilder, InteractionType, AuditLogEvent } = require('discord.js');
 const crypto = require('crypto');
 const express = require('express');
 const canvas = require('@napi-rs/canvas');
@@ -251,9 +251,9 @@ client.once('ready', async () => {
     'aiBlocked=' + aiBlocked
   ].join('|'));
 });
-client.login('SIMULATOR_ONLY');\`;
+client.login('SIMULATOR_ONLY');`;
   const result = await run({ files: { 'index.js': code }, actions: [] });
-  assert.equal(result.errors.length, 0, result.errors.map((e) => e.message).join('\\n'));
+  assert.equal(result.errors.length, 0, result.errors.map((e) => e.message).join('\n'));
   assert.ok(result.messages.some((m) => m.content === 'same=true|modal=5|delete=72|attachment=simulated.png|aiBlocked=true'));
   assert.ok(result.warnings.some((w) => /Express routes are registered only/.test(w)));
   assert.ok(result.warnings.some((w) => /Canvas calls are no-ops/.test(w)));
