@@ -99,6 +99,31 @@ textarea{width:100%;background:var(--code);border:1px solid var(--line);border-r
 .modal label{display:block;font-weight:600;font-size:13px;margin:12px 0 4px}
 .modal input{width:100%;background:var(--rail);border:1px solid var(--line);border-radius:6px;padding:9px}
 .modal .row{justify-content:flex-end;margin-top:16px}
+
+/* Studio workspaces */
+.studio-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.studio-card{background:var(--chat);border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0}
+.studio-card h3,.studio-card h4{margin:0 0 8px;color:var(--head)}
+.studio-card p{margin:4px 0 8px}
+.cmd-row{display:flex;gap:10px;align-items:flex-start;padding:10px;background:var(--chat);border:1px solid var(--line);border-radius:8px}
+.cmd-row .cmd-main{min-width:0;flex:1}
+.cmd-name{font:600 14px ui-monospace,Consolas,monospace;color:var(--head)}
+.pill{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:999px;padding:2px 8px;font-size:11px;color:var(--muted)}
+.pill.good{color:var(--green)}.pill.warn{color:var(--yellow)}.pill.bad{color:var(--red)}
+.preview-layout{display:grid;grid-template-columns:minmax(220px,1fr) minmax(240px,1fr);gap:12px;align-items:start}
+.preview-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.preview-fields .full{grid-column:1/-1}
+.preview-fields label{font-size:12px;color:var(--muted);display:block;margin-bottom:4px}
+.preview-fields input,.preview-fields textarea,.preview-fields select{width:100%;background:var(--input);border:1px solid var(--line);border-radius:6px;padding:8px;min-width:0}
+.discord-preview{background:var(--chat);border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0}
+.discord-preview .msg{padding:4px 0;margin:0;gap:10px}
+.discord-preview .av{width:34px;height:34px}
+.discord-preview .embed{max-width:100%}
+.component-chip{display:inline-flex;align-items:center;gap:6px;background:var(--brand);color:white;border-radius:6px;padding:7px 10px;font-size:13px;font-weight:600;margin:4px 4px 0 0}
+.release-step{display:flex;gap:10px;align-items:flex-start;padding:10px;border-radius:8px;background:var(--chat)}
+.release-step .step-icon{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--side);flex:none}
+@media(max-width:760px){.studio-grid,.preview-layout{grid-template-columns:1fr}.preview-fields{grid-template-columns:1fr}.preview-fields .full{grid-column:auto}}
+
 @media (max-width:1100px){.panel.members{display:none}.panel.members.force{display:flex}}
 @media (max-width:760px){
  .rail,.side{display:none}
@@ -133,6 +158,11 @@ textarea{width:100%;background:var(--code);border:1px solid var(--line);border-r
         <button class="tool" data-panel="code">Code</button>
         <button class="tool" data-panel="tests">Tests</button>
         <button class="tool" data-panel="brain" aria-label="Project Brain audit and AI context">Brain</button>
+        <button class="tool" data-panel="commands">Commands</button>
+        <button class="tool" data-panel="preview">Preview</button>
+        <button class="tool" data-panel="api">API Lab</button>
+        <button class="tool" data-panel="coverage">Coverage</button>
+        <button class="tool" data-panel="release">Release</button>
         <button class="tool" data-panel="inspect">Logs</button>
         <button class="tool" data-panel="guide" aria-label="ChatGPT workflow guide">AI Guide</button>
         <button class="tool" data-panel="members" aria-label="Members">👥</button>
@@ -179,6 +209,8 @@ const S = Object.assign({ files: { 'index.js': STARTER }, file: 'index.js', acti
 S.checkpoints = Array.isArray(S.checkpoints) ? S.checkpoints : [];
 let R = { messages: [], commands: [], channels: [{ name: 'general' }], members: [], roles: [], errors: [], logs: [], warnings: [], events: [] };
 let testResult = null, brainResult = null, brainContext = null, benchmarkResult = null, brainQuery = '', fileFilter = '', panel = '', busy = false, widget = false, dismissedModal = '', editPending = false, editTimer = null;
+let commandFilter = '', coverageFilter = '';
+let embedDraft = { color: 5793266, title: '🎫 Support Center', description: 'Need help? Choose an action below and our team will guide you.', fields: [{ name: '📌 Before opening a ticket', value: 'Describe the issue clearly and include useful context.', inline: true }, { name: '⏱️ Response time', value: 'Staff will respond as soon as possible.', inline: true }], footer: { text: 'Discord Bot Lab · Preview only' } };
 const undoStack = [], redoStack = [];
 const STARTED = Date.now();
 const save = () => store.set(S);
@@ -428,9 +460,56 @@ async function copyText(text, label) {
   }
 }
 
+
+function discoverCommands() {
+  const found = [], seen = new Set();
+  const patterns = [
+    { re: /\.setName\s*\(\s*(['"`])([a-z0-9_-]{1,32})\1/gi, kind: 'builder' },
+    { re: /\bname\s*:\s*(['"`])([a-z0-9_-]{1,32})\1\s*,\s*description\s*:/gi, kind: 'registration' }
+  ];
+  for (const [file, source] of Object.entries(S.files)) {
+    for (const pattern of patterns) {
+      let match;
+      while ((match = pattern.re.exec(source))) {
+        const name = match[2].toLowerCase();
+        const line = source.slice(0, match.index).split('\n').length;
+        const key = file + ':' + line + ':' + name;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const lines = source.split('\n');
+        const snippet = (lines.slice(Math.max(0, line - 2), Math.min(lines.length, line + 2)).join('\n')).trim();
+        const around = source.slice(Math.max(0, match.index - 500), Math.min(source.length, match.index + 900));
+        const permission = /PermissionFlagsBits|default_member_permissions|ManageGuild|ManageMessages|Administrator|ownerOnly|isOwner/i.test(around)
+          ? 'Permission logic nearby — inspect source'
+          : 'Permission behavior not inferred';
+        found.push({ name, file, line, kind: pattern.kind, snippet, permission, category: /moderation|admin|ban|kick|purge|clear/i.test(file + ' ' + name) ? 'Moderation' : /ticket|economy|bank|coin|shop|transfer/i.test(file + ' ' + name) ? 'Feature' : 'General' });
+      }
+    }
+  }
+  return found.sort((a, b) => a.name.localeCompare(b.name) || a.file.localeCompare(b.file) || a.line - b.line);
+}
+function readEmbedDraft() {
+  const title = $('embedTitle'), description = $('embedDescription'), colorInput = $('embedColor'), footer = $('embedFooter'), fieldName = $('embedFieldName'), fieldValue = $('embedFieldValue'), inline = $('embedInline');
+  if (!title || !description || !colorInput) return embedDraft;
+  embedDraft = {
+    color: Number.parseInt(String(colorInput.value || '#5865f2').replace('#', ''), 16) || 5793266,
+    title: title.value.slice(0, 256),
+    description: description.value.slice(0, 4096),
+    fields: fieldName.value.trim() || fieldValue.value.trim() ? [{ name: fieldName.value.trim().slice(0,256) || 'Field', value: fieldValue.value.slice(0,1024) || 'Field value', inline: !!inline.checked }] : [],
+    footer: footer.value.trim() ? { text: footer.value.trim().slice(0,2048) } : undefined
+  };
+  return embedDraft;
+}
+function relatedCoverage() {
+  const commands = discoverCommands();
+  let tests = [];
+  try { const parsed = JSON.parse(S.tests); if (Array.isArray(parsed)) tests = parsed; } catch (_) {}
+  return { commands, tests, files: Object.keys(S.files).sort().map((file) => ({ file, commands: commands.filter((c) => c.file === file), testRefs: tests.filter((t) => String(t.name || '').toLowerCase().includes(file.toLowerCase().split('/').pop().replace(/\.[^.]+$/, '')) || String(JSON.stringify(t.actions || [])).toLowerCase().includes(file.toLowerCase().split('/').pop().replace(/\.[^.]+$/, ''))).length })) };
+}
+
 function renderPanel() {
   const p = $('panel'); const name = panel || 'members';
-  p.className = 'panel ' + (name === 'code' || name === 'tests' || name === 'guide' || name === 'brain' ? 'wide' : name === 'members' ? 'members' + (panel ? ' force' : '') : '');
+  p.className = 'panel ' + (['code','tests','guide','brain','commands','preview','api','coverage','release'].includes(name) ? 'wide' : name === 'members' ? 'members' + (panel ? ' force' : '') : '');
   const head = (t) => `<div class="bar">${t}<div class="tools"><button class="tool" data-do="closepanel" aria-label="Close panel">✕</button></div></div>`;
   if (name === 'members') {
     p.innerHTML = head('Members') + `<div class="pad">${R.members.map((m) => `<div class="member">${avatar(m.name, m.bot)}<div><div class="name">${esc(m.name)}${m.bot ? '<span class="tag">APP</span>' : ''}</div><div class="muted">${esc(m.roles.join(', '))}</div></div></div>`).join('')}</div>`;
@@ -442,6 +521,65 @@ function renderPanel() {
   } else if (name === 'tests') {
     p.innerHTML = head('Tests') + `<div class="pad"><textarea id="tests" rows="12" spellcheck="false" aria-label="Tests as JSON">${esc(S.tests)}</textarea><div class="row"><button class="act" data-do="runtests">▶ Run all tests</button><button class="act gray" data-do="copy">Copy report for ChatGPT</button></div>
     ${testResult ? `<b class="${testResult.failed ? 'bad' : 'ok'}">${testResult.passed} passed · ${testResult.failed} failed</b>${testResult.results.map((t) => `<div class="card"><b class="${t.pass ? 'ok' : 'bad'}">${t.pass ? '✓' : '✗'}</b> ${esc(t.name)}${t.failures.map((f) => `<div class="muted">${esc(f)}</div>`).join('')}</div>`).join('')}` : ''}</div>`;
+
+  } else if (name === 'commands') {
+    const commands = discoverCommands().filter((c) => !commandFilter || (c.name + ' ' + c.file + ' ' + c.category).toLowerCase().includes(commandFilter));
+    p.innerHTML = head('🧩 Command Explorer') + '<div class="pad">' +
+      '<div class="card"><b>Repository command discovery</b><div class="muted">Scans the current workspace for common slash-command registration patterns. This is heuristic: dynamic registration and framework-specific command routers may not be detected.</div></div>' +
+      '<input id="commandFilter" class="file-filter" placeholder="Search command, file or category…" aria-label="Search commands" value="' + esc(commandFilter) + '">' +
+      '<div class="row"><span class="pill">' + commands.length + ' matching detections</span><span class="pill">' + Object.keys(S.files).length + ' source files</span><button class="act" data-do="newcommand">＋ Create command file</button></div>' +
+      (commands.length ? commands.map((c) => '<div class="cmd-row"><div class="cmd-main"><div class="cmd-name">/' + esc(c.name) + '</div><div class="muted">' + esc(c.category) + ' · ' + esc(c.file) + ':' + c.line + '</div><div class="muted">' + esc(c.permission) + '</div><pre>' + esc(c.snippet) + '</pre></div><button class="tool" data-do="opencommand" data-name="' + esc(c.file) + '" title="Open source">Open ↗</button></div>').join('') : '<div class="card">No command registrations detected yet. Import your bot files or create a command file to begin.</div>') +
+      '<div class="card"><b>How ChatGPT should use this</b><ol><li>Open the source behind the command.</li><li>Trace the registration and interaction handler.</li><li>Add positive and negative scenarios.</li><li>Run the whole regression suite after editing shared code.</li></ol></div></div>';
+  } else if (name === 'preview') {
+    const e = embedDraft;
+    p.innerHTML = head('🎨 Discord Message Studio') + '<div class="pad">' +
+      '<div class="card"><b>Rich message builder</b><div class="muted">Preview embeds, fields, colors, emoji and component buttons before translating the payload into your bot code. This is a local preview, not a live Discord message.</div></div>' +
+      '<div class="preview-layout"><div class="studio-card"><h3>Embed properties</h3><div class="preview-fields">' +
+      '<div class="full"><label for="embedTitle">Title (max 256)</label><input id="embedTitle" maxlength="256" value="' + esc(e.title || '') + '"></div>' +
+      '<div class="full"><label for="embedDescription">Description (max 4096)</label><textarea id="embedDescription" rows="5" maxlength="4096">' + esc(e.description || '') + '</textarea></div>' +
+      '<div><label for="embedColor">Accent color</label><input id="embedColor" type="color" value="' + color(e.color || 5793266) + '"></div>' +
+      '<div><label for="embedFooter">Footer</label><input id="embedFooter" maxlength="2048" value="' + esc(e.footer?.text || '') + '"></div>' +
+      '<div><label for="embedFieldName">Field name</label><input id="embedFieldName" maxlength="256" value="' + esc(e.fields?.[0]?.name || '') + '"></div>' +
+      '<div><label for="embedFieldValue">Field value</label><input id="embedFieldValue" maxlength="1024" value="' + esc(e.fields?.[0]?.value || '') + '"></div>' +
+      '<label class="full"><input id="embedInline" type="checkbox" ' + (e.fields?.[0]?.inline ? 'checked' : '') + ' style="width:auto"> Display field inline</label></div>' +
+      '<div class="row"><button class="act" data-do="refreshpreview">Update preview</button><button class="act gray" data-do="copyembed">Copy Discord JSON</button></div>' +
+      '<div class="muted">Limits shown here cover title, description, footer and field lengths. Check Discord’s current API rules before production use.</div></div>' +
+      '<div class="discord-preview"><div class="muted"># bot-commands · Preview</div><div class="msg">' + avatar('Thuku', true) + '<div class="body"><span class="name">Thuku</span><span class="tag">APP</span><span class="time">Now</span>' + embed(e) +
+      '<div class="row"><button class="btn s1" disabled>🎫 Open ticket</button><button class="btn s3" disabled>🪙 Transfer</button><button class="btn" disabled>🛡️ Staff help</button></div>' +
+      '<div class="muted">Buttons are illustrative and disabled in this design preview.</div></div></div></div></div>' +
+      '<div class="studio-card"><h3>Discord component ideas</h3><p class="muted">Build a real ActionRowBuilder / ButtonBuilder payload from this pattern.</p><span class="component-chip">🎫 Primary button</span><span class="component-chip" style="background:#248046">✅ Success button</span><span class="component-chip" style="background:#da373c">🗑️ Danger button</span><span class="component-chip" style="background:#4e5058">🔗 Link button</span><pre>new ActionRowBuilder().addComponents(\n  new ButtonBuilder()\n    .setCustomId('ticket_open')\n    .setLabel('Open ticket')\n    .setEmoji('🎫')\n    .setStyle(ButtonStyle.Primary)\n)</pre></div></div>';
+  } else if (name === 'api') {
+    p.innerHTML = head('🌐 API Sandbox') + '<div class="pad">' +
+      '<div class="card"><b>Two separate test modes</b><div class="muted">Offline fixtures inside the bot simulator never use the internet. The live quick-check below only calls fixed, allow-listed public GET endpoints through the website API route.</div></div>' +
+      '<div class="studio-grid"><div class="studio-card"><h3>Offline simulator fixtures</h3><p class="muted">Deterministic responses for supported GET requests.</p><div class="release-step"><span class="step-icon">🟢</span><div><b>nekos.best</b><div class="muted">Neko image fixture</div><code>GET /api/v2/neko</code></div></div><div class="release-step"><span class="step-icon">🟢</span><div><b>waifu.pics</b><div class="muted">Waifu image fixture</div><code>GET /sfw/waifu</code></div></div><div class="release-step"><span class="step-icon">🟢</span><div><b>Jikan</b><div class="muted">Anime data fixture</div><code>GET /v4/anime</code></div></div></div>' +
+      '<div class="studio-card"><h3>Live allow-listed quick check</h3><p class="muted">No arbitrary URL input, POST requests or secret-bearing headers.</p><div class="row"><button class="act" data-do="tryapi" data-provider="nekos-best-neko">🐱 Neko</button><button class="act gray" data-do="tryapi" data-provider="nekos-best-waifu">🌸 Waifu</button><button class="act gray" data-do="tryapi" data-provider="nekos-best-kitsune">🦊 Kitsune</button></div><pre id="apiResult" aria-live="polite">Choose a fixed provider to check the endpoint.</pre></div></div>' +
+      '<div class="card"><b>API failure scenarios to test in your bot</b><div class="muted">Timeout · HTTP 429 · invalid JSON · empty results · unavailable host · missing environment variable. The current live quick-check does not force these failures; add deterministic mock fixtures to test them in the simulator.</div></div></div>';
+  } else if (name === 'coverage') {
+    const cov = relatedCoverage();
+    const files = cov.files.filter((f) => !coverageFilter || f.file.toLowerCase().includes(coverageFilter));
+    let parsed = [];
+    try { parsed = JSON.parse(S.tests); if (!Array.isArray(parsed)) parsed = []; } catch (_) {}
+    const detected = cov.commands.length, testsCount = parsed.length;
+    const testStatus = testResult ? (testResult.failed === 0 ? 'Latest scenario run passed' : 'Latest scenario run has failures') : 'Tests have not been run in this page session';
+    p.innerHTML = head('📊 Feature Coverage') + '<div class="pad"><div class="card"><b>Coverage map (static heuristic)</b><div class="muted">This page maps detected command registrations to files and test names. It is not instrumented line/branch coverage and does not imply every command has been tested.</div></div>' +
+      '<div class="kpi-grid"><div class="kpi"><strong>' + Object.keys(S.files).length + '</strong><span class="muted">Workspace files</span></div><div class="kpi"><strong>' + detected + '</strong><span class="muted">Detected registrations</span></div><div class="kpi"><strong>' + testsCount + '</strong><span class="muted">Scenario definitions</span></div><div class="kpi"><strong>' + (testResult ? testResult.passed + '/' + (testResult.passed + testResult.failed) : '—') + '</strong><span class="muted">Latest test run</span></div></div>' +
+      '<div class="card"><b>' + esc(testStatus) + '</b><div class="row"><button class="act" data-do="runtests">▶ Run scenario suite</button><button class="act gray" data-do="brain">Full audit + tests</button></div></div>' +
+      '<input id="coverageFilter" class="file-filter" placeholder="Filter source files…" value="' + esc(coverageFilter) + '" aria-label="Filter coverage files">' +
+      files.map((f) => '<div class="cmd-row"><div class="cmd-main"><b>' + esc(f.file) + '</b><div class="muted">' + f.commands.length + ' detected command registration(s) · ' + f.testRefs + ' name/action test reference(s)</div>' + (f.commands.length ? f.commands.map((c) => '<span class="pill">/' + esc(c.name) + '</span>').join(' ') : '<span class="pill warn">No command detected</span>') + '</div><button class="tool" data-do="opencommand" data-name="' + esc(f.file) + '">Inspect</button></div>').join('') +
+      '<div class="card"><b>Suggested next step</b><div class="muted">For each important command, add valid-input, invalid-input, permission-denied, dependency-failure and repeat/concurrency scenarios. Track the exact evidence in the test report.</div></div></div>';
+  } else if (name === 'release') {
+    const testsPassed = !!testResult && testResult.failed === 0;
+    const startupClean = !!brainResult && !!brainResult.startup && brainResult.startup.ok && !(brainResult.startup.errors || []).length;
+    const check = (ok, label, detail) => '<div class="release-step"><span class="step-icon">' + (ok ? '✅' : '⬜') + '</span><div><b>' + esc(label) + '</b><div class="muted">' + esc(detail) + '</div></div></div>';
+    p.innerHTML = head('🚀 Release Readiness') + '<div class="pad"><div class="card"><b>Verification gate</b><div class="muted">A release checklist, not a deployment command. Pushes to the connected GitHub production branch trigger Vercel’s configured deployment flow.</div></div>' +
+      check(Object.keys(S.files).length > 0, 'Workspace loaded', Object.keys(S.files).length + ' files loaded into the current browser session') +
+      check(!!testResult, 'Scenario tests executed', testResult ? testResult.passed + ' passed · ' + testResult.failed + ' failed' : 'Run the test suite before considering a release') +
+      check(testsPassed, 'Latest scenario suite clean', testsPassed ? 'All scenarios in the latest run passed' : 'Missing test result or at least one failed scenario') +
+      check(!!brainResult, 'Repository audit executed', brainResult ? 'Last audit: ' + brainResult.checkedAt : 'Run the Repository Brain audit') +
+      check(startupClean, 'Isolated startup clean', startupClean ? 'No startup errors detected in the simulator' : 'Startup check has not passed in this session') +
+      check(false, 'Production Discord integration', 'Not verified by this simulator — use a controlled staging bot and test server') +
+      '<div class="row"><button class="act" data-do="runtests">Run tests</button><button class="act gray" data-do="brain">Run audit</button><button class="act gray" data-do="copy">Copy verification report</button><button class="act gray" data-do="export">Export workspace</button></div>' +
+      '<div class="studio-card"><h3>Project links</h3><p><a href="https://github.com/a67680293-sys/Discord-bot-lab" target="_blank" rel="noopener noreferrer">GitHub source ↗</a></p><p><a href="https://discord-bot-lab-simulator.vercel.app/" target="_blank" rel="noopener noreferrer">Production site ↗</a></p><p class="muted">The current deployment URL is displayed separately from whether the latest code has passed a full production verification.</p></div></div>';
   } else if (name === 'brain') {
     const a = brainResult && brainResult.analysis;
     const s = brainResult && brainResult.startup;
@@ -706,7 +844,10 @@ $('input').addEventListener('keydown', (e) => {
   act(v.startsWith('/') && R.commands.some((c) => c.name === v.slice(1).split(' ')[0]) ? parseSlash(v) : { type: 'message', content: v });
 });
 $('who').addEventListener('change', (e) => { S.who = e.target.value; save(); renderAll(); });
-document.addEventListener('input', (e) => { if (e.target.id === 'code') { recordEditCheckpoint(); S.files[S.file] = e.target.value; brainResult = null; brainContext = null; save(); updateLineNumbers(); } if (e.target.id === 'tests') { S.tests = e.target.value; save(); } if (e.target.id === 'fileFilter') { fileFilter = e.target.value.toLowerCase(); document.querySelectorAll('[data-file-path]').forEach((b) => { b.hidden = !b.dataset.filePath.toLowerCase().includes(fileFilter); }); } if (e.target.id === 'brainQuery') brainQuery = e.target.value; } );
+document.addEventListener('input', (e) => { if (e.target.id === 'code') { recordEditCheckpoint(); S.files[S.file] = e.target.value; brainResult = null; brainContext = null; save(); updateLineNumbers(); } if (e.target.id === 'tests') { S.tests = e.target.value; save(); } if (e.target.id === 'fileFilter') { fileFilter = e.target.value.toLowerCase(); document.querySelectorAll('[data-file-path]').forEach((b) => { b.hidden = !b.dataset.filePath.toLowerCase().includes(fileFilter); }); } if (e.target.id === 'brainQuery') brainQuery = e.target.value;
+  if (e.target.id === 'commandFilter') { commandFilter = e.target.value.toLowerCase(); const q = commandFilter; document.querySelectorAll('.cmd-row').forEach((row) => { row.hidden = !row.textContent.toLowerCase().includes(q); }); }
+  if (e.target.id === 'coverageFilter') { coverageFilter = e.target.value.toLowerCase(); document.querySelectorAll('.cmd-row').forEach((row) => { row.hidden = !row.textContent.toLowerCase().includes(coverageFilter); }); }
+} );
 document.addEventListener('scroll', (e) => { if (e.target.id === 'code') updateLineNumbers(); }, true);
 document.addEventListener('keydown', (e) => {
   if (e.target.id !== 'code' || e.key !== 'Tab') return;
@@ -756,6 +897,24 @@ document.addEventListener('click', async (e) => {
     case 'suggest': $('input').value = d.text; $('input').focus(); $('ac').hidden = true; break;
     case 'addchannel': ask('New channel name', (v) => { const n = v.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').slice(0, 80); S.channels.push(n); S.channel = n; runNow(); }); break;
     case 'file': S.file = d.name; renderPanel(); break;
+    case 'opencommand': if (S.files[d.name] !== undefined) { S.file = d.name; panel = 'code'; renderSide(); renderPanel(); } break;
+    case 'newcommand': ask('New slash command name (lowercase, e.g. ticket-open)', (v) => {
+      const n = v.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32);
+      if (!n || !/^[a-z0-9_-]{1,32}$/.test(n)) return status('Use 1–32 lowercase letters, numbers, hyphens or underscores.');
+      const file = 'commands/' + n + '.js';
+      if (S.files[file]) return status('That command file already exists.');
+      if (Object.keys(S.files).length >= 200) return status('The workspace supports up to 200 files.');
+      S.files[file] = "const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');\n\nmodule.exports = {\n  data: new SlashCommandBuilder()\n    .setName('" + n + "')\n    .setDescription('Describe what this command does'),\n  async execute(interaction) {\n    const embed = new EmbedBuilder()\n      .setColor(0x5865f2)\n      .setTitle('✨ " + n.replace(/-/g, ' ') + "')\n      .setDescription('Replace this starter response with the command behavior.');\n    await interaction.reply({ embeds: [embed], ephemeral: true });\n  }\n};\n";
+      S.file = file; brainResult = null; brainContext = null; save(); panel = 'code'; renderSide(); renderPanel();
+      status('Command scaffold created. Connect it to your existing command loader before expecting it to register.');
+    }); break;
+    case 'refreshpreview': readEmbedDraft(); renderPanel(); status('Embed preview updated.'); break;
+    case 'copyembed': {
+      const draft = readEmbedDraft();
+      const payload = { embeds: [draft], components: [{ type: 1, components: [{ type: 2, style: 1, label: 'Open ticket', emoji: { name: '🎫' }, custom_id: 'ticket_open' }, { type: 2, style: 3, label: 'Confirm', emoji: { name: '✅' }, custom_id: 'confirm_action' }] }] };
+      await copyText(JSON.stringify(payload, null, 2), 'Discord message JSON');
+      break;
+    }
     case 'addfile': ask('File name, e.g. commands/ping.js', (v) => { if (!isSafeFileName(v)) return status('Use a safe relative file path without .. or backslashes.'); if (Object.keys(S.files).length >= 200) return status('The workspace supports up to 200 files.'); if (Object.prototype.hasOwnProperty.call(S.files, v)) return status('That file already exists.'); S.files[v] = ''; S.file = v; brainResult = null; brainContext = null; save(); renderPanel(); }); break;
     case 'renamefile': ask('New relative path, e.g. commands/ping.js', (v) => { if (!isSafeFileName(v)) return status('Use a safe relative file path without .. or backslashes.'); if (Object.prototype.hasOwnProperty.call(S.files, v)) return status('That file already exists.'); const old = S.file; S.files[v] = S.files[old]; delete S.files[old]; S.file = v; brainResult = null; brainContext = null; save(); renderPanel(); status('File renamed. Review relative imports, then run the audit and all tests.'); }); break;
     case 'delfile': if (Object.keys(S.files).length <= 1) { status('Keep at least one source file in the workspace.'); break; } delete S.files[S.file]; S.file = Object.keys(S.files)[0]; brainResult = null; brainContext = null; save(); renderPanel(); break;

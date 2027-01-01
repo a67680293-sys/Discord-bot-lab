@@ -109,3 +109,11 @@ Context and analysis results are heuristic. Inspect source directly before edits
 ## Thuku compatibility pass (2027-01-01)
 
 The latest hosted simulator was exercised against Thuku's actual `main` entry point and 15 actual command modules after adding offline compatibility for `require.resolve`/cache and common filesystem APIs. Fifteen named scenario assertions passed, and a separate simulated transfer to an initialized user succeeded. The probe used a blank virtual database and test-only stubs for item audit and AI modules; live Groq, real audit behavior, HTTP/webhooks, actual canvas rendering, and real Discord remain unverified. The full Node.js `npm test` suite is not yet executed. The simulator explicitly marks offline adapters and blocks live network/provider calls.
+
+## Studio workspace additions
+- Command Explorer scans the current source for likely slash-command registrations and opens the referenced file/line area. Results are heuristic and should be confirmed against the command loader.
+- Discord Message Studio builds an editable embed and component payload preview with emoji, fields, colors, and footer. Preview controls are local and do not send messages to Discord.
+- API Sandbox separates deterministic offline fixtures from fixed, allow-listed live GET quick checks. Arbitrary URLs and live write requests are not exposed.
+- Feature Coverage maps detected command registrations and test references. It is not instrumented line or branch coverage.
+- Release Readiness is a checklist that explicitly marks production Discord integration as unverified.
+- New MCP tools: `inspect_command`, `trace_command_execution`, `find_related_files`, and `get_dependency_graph`. All code-map outputs are heuristic and include evidence paths/line numbers where available.

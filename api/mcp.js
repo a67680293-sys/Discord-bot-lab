@@ -36,6 +36,11 @@ const tools = [
   { name: 'compare_bot_runs', title: 'Compare before and after', description: 'Run two versions of a bot against the same simulated actions and return structured output/state differences.', inputSchema: schema({ beforeFiles: files, afterFiles: files, actions, settings }, ['beforeFiles', 'afterFiles']) },
   { name: 'analyze_bot_project', title: 'Analyze bot project', description: 'Build a static repository map of files, symbols, local imports, event handlers, likely command registrations, detected tests, and prioritized heuristic findings. Does not execute the project.', inputSchema: schema({ files }, ['files']) },
   { name: 'build_project_context', title: 'Build relevant AI context', description: 'Create a compact context pack ranked for a debugging or feature query. Excludes credential-named files and redacts sensitive assignment lines.', inputSchema: schema({ files, query: { type: 'string' }, maxChars: { type: 'integer', minimum: 800, maximum: 20000 }, paths: { type: 'array', items: { type: 'string' } } }, ['files']) },
+
+  { name: 'inspect_command', title: 'Inspect command source', description: 'Find likely registration and source references for a command name. Results are heuristic and include file/line evidence.', inputSchema: schema({ files, command: { type: 'string', minLength: 1, maxLength: 80 } }, ['files', 'command']) },
+  { name: 'trace_command_execution', title: 'Trace command flow', description: 'Build a static, evidence-linked trace from command mentions through likely handlers, imports and tests. Does not execute a live Discord command.', inputSchema: schema({ files, command: { type: 'string', minLength: 1, maxLength: 80 } }, ['files', 'command']) },
+  { name: 'find_related_files', title: 'Find related files', description: 'Rank source files for a feature or bug query and return a redacted context pack with exact file paths.', inputSchema: schema({ files, query: { type: 'string', maxLength: 500 }, maxChars: { type: 'integer', minimum: 800, maximum: 20000 }, paths: { type: 'array', items: { type: 'string' } } }, ['files', 'query']) },
+  { name: 'get_dependency_graph', title: 'Get dependency graph', description: 'Return resolved and unresolved local import edges from static repository analysis.', inputSchema: schema({ files }, ['files']) },
   { name: 'audit_bot_project', title: 'Audit project and validate startup', description: 'Run static analysis plus an isolated startup simulation; optionally replay supplied regression tests. Clearly separates heuristic findings from runtime/test evidence.', inputSchema: schema({ files, settings, tests: { type: 'array', items: { type: 'object' } } }, ['files']) },
   { name: 'benchmark_bot', title: 'Benchmark simulated runs', description: 'Measure full simulator wall-clock duration over a small bounded number of repeated runs. Includes VM/startup overhead; not a real-Discord latency benchmark.', inputSchema: schema({ files, actions, settings, iterations: { type: 'integer', minimum: 1, maximum: 5 } }, ['files']) },
   { name: 'screenshot_bot', title: 'Screenshot the chat', description: 'Run the actions and return a PNG picture of the chat so you can check how the replies look.', inputSchema: schema({ files, actions, settings, channel: { type: 'string' }, width: { type: 'integer', minimum: 360, maximum: 1000 } }, ['files']) },
@@ -106,6 +111,48 @@ async function callTool(name, a = {}) {
   if (name === 'build_project_context') {
     const result = buildProjectContext(a.files, { query: a.query, maxChars: a.maxChars, paths: a.paths });
     return say(result.context, result);
+  }
+
+  if (name === 'inspect_command') {
+    const query = String(a.command || '').trim().replace(/^\/+/, '').toLowerCase();
+    if (!query) throw new Error('command must not be empty');
+    const analysis = analyzeProject(a.files);
+    const matches = [];
+    for (const [file, source] of Object.entries(a.files)) {
+      const lines = source.split('\n');
+      lines.forEach((line, i) => {
+        if (new RegExp('(^|[^a-z0-9_-])' + query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^a-z0-9_-]|$)', 'i').test(line)) {
+          if (matches.length < 80) matches.push({ file, line: i + 1, text: line.trim().slice(0, 300), kind: /setName|name\s*:/.test(line) ? 'possible-registration' : /interactionCreate|execute\s*\(|commandName/.test(line) ? 'possible-handler' : /test|spec/i.test(file) ? 'possible-test' : 'reference' });
+        }
+      });
+    }
+    const related = analysis.imports.filter((edge) => matches.some((m) => m.file === edge.from || m.file === edge.resolved));
+    const result = { reportType: 'bot-lab-command-inspection', command: query, matches, relatedImports: related, likelyRegistrationCount: matches.filter((m) => m.kind === 'possible-registration').length, evidenceMode: 'static-text-and-import analysis', limitations: ['Text matches can be unrelated to runtime behavior.', 'Dynamic registration and computed command names may be missed.'] };
+    return say('Command /' + query + ': ' + matches.length + ' source references across ' + new Set(matches.map((m) => m.file)).size + ' files. These are static references, not a live execution trace.', result);
+  }
+  if (name === 'trace_command_execution') {
+    const query = String(a.command || '').trim().replace(/^\/+/, '').toLowerCase();
+    if (!query) throw new Error('command must not be empty');
+    const analysis = analyzeProject(a.files);
+    const references = [];
+    for (const [file, source] of Object.entries(a.files)) source.split('\n').forEach((line, i) => {
+      if (line.toLowerCase().includes(query) && references.length < 100) references.push({ file, line: i + 1, text: line.trim().slice(0, 260), eventLike: /interactionCreate|messageCreate|ready|execute\s*\(/i.test(line) });
+    });
+    const touched = new Set(references.map((r) => r.file));
+    const edges = analysis.imports.filter((edge) => touched.has(edge.from) || touched.has(edge.resolved));
+    const result = { reportType: 'bot-lab-static-command-trace', command: query, steps: [{ step: 1, label: 'Registration and references', evidence: references.filter((r) => /setName|name\s*:|commands\.set|commandName/i.test(r.text)) }, { step: 2, label: 'Likely handlers', evidence: references.filter((r) => r.eventLike) }, { step: 3, label: 'Related local imports', evidence: edges }, { step: 4, label: 'Test references', evidence: references.filter((r) => /test|spec/i.test(r.file)) }], relatedFiles: [...touched].sort(), certainty: 'heuristic', assurance: 'No runtime call graph is available; verify each referenced file before editing.' };
+    return say('Static trace for /' + query + ': ' + references.length + ' text references in ' + touched.size + ' files. Inspect the evidence before treating it as an execution path.', result);
+  }
+  if (name === 'find_related_files') {
+    const result = buildProjectContext(a.files, { query: a.query, maxChars: a.maxChars, paths: a.paths });
+    return say('Related context: ' + result.selectedFiles.length + ' files selected for query "' + String(a.query || '').slice(0, 120) + '".', result);
+  }
+  if (name === 'get_dependency_graph') {
+    const analysis = analyzeProject(a.files);
+    const nodes = analysis.files.map((f) => ({ id: f.path, lines: f.lines, symbols: f.symbolCount }));
+    const edges = analysis.imports.map((edge) => ({ from: edge.from, specifier: edge.specifier, to: edge.resolved, line: edge.line, resolved: !!edge.resolved }));
+    const result = { reportType: 'bot-lab-dependency-graph', nodes, edges, summary: { files: nodes.length, imports: edges.length, resolved: edges.filter((e) => e.resolved).length, unresolved: edges.filter((e) => !e.resolved).length }, limitations: ['Only relative imports are graphed; package dependency and dynamic import edges may be absent.'] };
+    return say('Dependency graph: ' + nodes.length + ' files, ' + edges.length + ' relative imports, ' + result.summary.unresolved + ' unresolved.', result);
   }
   if (name === 'audit_bot_project') {
     const analysis = analyzeProject(a.files);

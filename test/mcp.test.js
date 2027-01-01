@@ -17,6 +17,35 @@ async function request(body, method = 'POST') {
   return response;
 }
 
+
+test('MCP tool list exposes command inspection and dependency navigation tools', async () => {
+  const res = await request({ jsonrpc: '2.0', id: 70, method: 'tools/list' });
+  const names = res.body.result.tools.map((t) => t.name);
+  for (const name of ['inspect_command', 'trace_command_execution', 'find_related_files', 'get_dependency_graph']) {
+    assert.ok(names.includes(name), 'missing MCP tool ' + name);
+  }
+});
+
+test('inspect_command returns exact file and line evidence for a slash command', async () => {
+  const files = { 'index.js': "const { SlashCommandBuilder } = require('discord.js');\nconst ping = new SlashCommandBuilder().setName('ping').setDescription('Check the bot');\nclient.on('interactionCreate', i => { if (i.commandName === 'ping') i.reply('Pong'); });" };
+  const res = await request({ jsonrpc: '2.0', id: 71, method: 'tools/call', params: { name: 'inspect_command', arguments: { files, command: 'ping' } } });
+  assert.equal(res.statusCode, 200);
+  const data = res.body.result.structuredContent;
+  assert.equal(data.command, 'ping');
+  assert.ok(data.matches.some((m) => m.file === 'index.js' && m.line === 2 && m.kind === 'possible-registration'));
+  assert.ok(data.matches.some((m) => m.line === 3 && m.kind === 'possible-handler'));
+});
+
+test('dependency graph reports resolved and unresolved imports separately', async () => {
+  const files = { 'index.js': "require('./commands/ping');\nrequire('./missing');", 'commands/ping.js': "module.exports = {};" };
+  const res = await request({ jsonrpc: '2.0', id: 72, method: 'tools/call', params: { name: 'get_dependency_graph', arguments: { files } } });
+  const graph = res.body.result.structuredContent;
+  assert.equal(graph.summary.files, 2);
+  assert.equal(graph.summary.imports, 2);
+  assert.equal(graph.summary.resolved, 1);
+  assert.equal(graph.summary.unresolved, 1);
+});
+
 test('MCP tools/list exposes project analysis, context, audit and benchmark tools', async () => {
   const res = await request({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
   const names = res.body.result.tools.map((t) => t.name);
