@@ -78,7 +78,7 @@ hr{border:0;border-top:1px solid var(--muted);opacity:.4;margin:8px 0}
 .panel.wide{width:min(48vw,640px)}
 .panel.hide{display:none}
 .pad{flex:1;overflow:auto;padding:12px;min-height:0;display:flex;flex-direction:column;gap:8px}
-.files{display:flex;flex-wrap:wrap;gap:4px}
+ .files{display:flex;flex-wrap:wrap;gap:4px}.file-filter{width:100%;background:var(--input);border:1px solid var(--line);border-radius:6px;padding:8px}.file-tree{display:flex;flex-direction:column;gap:2px;max-height:180px;overflow:auto}.file-item{width:100%;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kpi-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.kpi{background:var(--chat);padding:10px;border-radius:8px;min-width:0}.kpi strong{display:block;font-size:20px;color:var(--head)}.finding{border-left:3px solid var(--muted)}.finding.critical,.finding.high{border-left-color:var(--red)}.finding.medium{border-left-color:var(--yellow)}.finding.info{border-left-color:var(--green)}.brain-context{max-height:42vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 textarea{width:100%;background:var(--code);border:1px solid var(--line);border-radius:6px;padding:10px;font:13px/1.45 ui-monospace,Consolas,monospace;resize:vertical;tab-size:2}
 .editor{display:flex;flex:1;min-height:280px;overflow:hidden;border:1px solid var(--line);border-radius:6px;background:var(--code)}
 .line-numbers{margin:0;padding:10px 8px;min-width:36px;max-width:54px;overflow:hidden;color:var(--muted);font:13px/1.45 ui-monospace,Consolas,monospace;text-align:right;white-space:pre;user-select:none;border-right:1px solid var(--line)}
@@ -132,6 +132,7 @@ textarea{width:100%;background:var(--code);border:1px solid var(--line);border-r
       <div class="tools">
         <button class="tool" data-panel="code">Code</button>
         <button class="tool" data-panel="tests">Tests</button>
+        <button class="tool" data-panel="brain" aria-label="Project Brain audit and AI context">Brain</button>
         <button class="tool" data-panel="inspect">Logs</button>
         <button class="tool" data-panel="guide" aria-label="ChatGPT workflow guide">AI Guide</button>
         <button class="tool" data-panel="members" aria-label="Members">👥</button>
@@ -174,9 +175,11 @@ const STARTER_TESTS = JSON.stringify([
   { name: 'repeated ping remains responsive', actions: [{ type: 'slash', command: 'ping' }, { type: 'slash', command: 'ping' }], expect: { contains: 'Pong' } },
 ], null, 2);
 
-const S = Object.assign({ files: { 'index.js': STARTER }, file: 'index.js', actions: [], who: 'alice', channel: 'general', channels: [], tests: STARTER_TESTS, history: [], light: false, settings: {} }, store.get() || {});
+const S = Object.assign({ files: { 'index.js': STARTER }, file: 'index.js', actions: [], who: 'alice', channel: 'general', channels: [], tests: STARTER_TESTS, history: [], checkpoints: [], light: false, settings: {} }, store.get() || {});
+S.checkpoints = Array.isArray(S.checkpoints) ? S.checkpoints : [];
 let R = { messages: [], commands: [], channels: [{ name: 'general' }], members: [], roles: [], errors: [], logs: [], warnings: [], events: [] };
-let testResult = null, panel = '', busy = false, widget = false, dismissedModal = '';
+let testResult = null, brainResult = null, brainContext = null, brainQuery = '', fileFilter = '', panel = '', busy = false, widget = false, dismissedModal = '', editPending = false, editTimer = null;
+const undoStack = [], redoStack = [];
 const STARTED = Date.now();
 const save = () => store.set(S);
 const settings = () => Object.assign({}, S.settings, { channels: [...new Set([...(S.settings.channels || []), ...S.channels])] });
@@ -189,7 +192,7 @@ window.addEventListener('message', (e) => {
   if (e.source !== window.parent || window.parent === window) return;
   const m = e.data; if (!m || m.jsonrpc !== '2.0') return;
   if (m.id !== undefined && pending.has(m.id)) { const p = pending.get(m.id); pending.delete(m.id); return m.error ? p.reject(new Error(m.error.message)) : p.resolve(m.result); }
-  if (m.method === 'ui/notifications/tool-input') { const a = m.params.arguments || {}; if (a.files) { S.files = a.files; S.file = Object.keys(a.files)[0]; S.actions = a.actions || []; S.settings = a.settings || {}; S.channels = []; renderAll(); } }
+  if (m.method === 'ui/notifications/tool-input') { const a = m.params.arguments || {}; if (a.files) { S.files = a.files; S.file = Object.keys(a.files)[0]; S.actions = a.actions || []; S.settings = a.settings || {}; S.channels = []; brainResult = null; brainContext = null; renderAll(); } }
   if (m.method === 'ui/notifications/tool-result') { const d = m.params.structuredContent; if (d && d.messages) { R = d; follow(); renderAll(); } }
   if (m.method === 'ui/resource-teardown' && m.id !== undefined) post({ id: m.id, result: {} });
 });
@@ -303,20 +306,139 @@ function renderSide() {
   $('input').placeholder = `Message #${S.channel}`;
   document.querySelectorAll('[data-panel]').forEach((b) => b.classList.toggle('on', b.dataset.panel === panel));
 }
+function isSafeFileName(name) {
+  if (typeof name !== 'string' || !name || name.length > 180 || name.startsWith('/') || name.includes(String.fromCharCode(92)) || name.includes(String.fromCharCode(0))) return false;
+  return !name.split('/').some((part) => !part || part === '.' || part === '..');
+}
+function renderFileTree() {
+  return Object.keys(S.files).sort().filter((f) => !fileFilter || f.toLowerCase().includes(fileFilter)).map((f) => {
+    const parts = f.split('/'), base = parts.pop(), folder = parts.join('/');
+    return "<button class='tool file-item " + (f === S.file ? "on" : "") + "' data-do='file' data-name='" + esc(f) + "' data-file-path='" + esc(f) + "' style='padding-left:" + Math.min(30, 8 + parts.length * 10) + "px'><span class='muted'>" + esc(folder ? folder + "/" : "") + "</span>" + esc(base) + "</button>";
+  }).join('');
+}
+function recordEditCheckpoint() {
+  if (!editPending) {
+    undoStack.push(JSON.parse(JSON.stringify(S.files)));
+    if (undoStack.length > 40) undoStack.shift();
+    redoStack.length = 0;
+  }
+  editPending = true;
+  clearTimeout(editTimer);
+  editTimer = setTimeout(() => { editPending = false; }, 700);
+}
+function saveWorkspaceCheckpoint() {
+  S.checkpoints = [...S.checkpoints, { createdAt: new Date().toISOString(), files: JSON.parse(JSON.stringify(S.files)), tests: S.tests, settings: JSON.parse(JSON.stringify(S.settings || {})) }].slice(-10);
+  save();
+  status('Checkpoint saved locally. The newest 10 checkpoints are retained on this device.');
+  renderPanel();
+}
+function restoreWorkspaceCheckpoint() {
+  const c = S.checkpoints[S.checkpoints.length - 1];
+  if (!c) return status('No saved checkpoint is available yet.');
+  S.files = JSON.parse(JSON.stringify(c.files)); S.tests = c.tests || S.tests; S.settings = JSON.parse(JSON.stringify(c.settings || {}));
+  S.file = Object.keys(S.files)[0]; S.actions = []; S.ran = null; brainResult = null; brainContext = null; testResult = null;
+  undoStack.length = 0; redoStack.length = 0; save(); renderAll(); status('Restored latest checkpoint from ' + c.createdAt + '. Run tests before trusting this version.');
+}
+function undoEdit() {
+  if (!undoStack.length) return status('No editor change to undo in this session.');
+  clearTimeout(editTimer); editPending = false;
+  redoStack.push(JSON.parse(JSON.stringify(S.files))); S.files = undoStack.pop();
+  if (!Object.prototype.hasOwnProperty.call(S.files, S.file)) S.file = Object.keys(S.files)[0];
+  brainResult = null; brainContext = null; save(); renderPanel(); status('Editor change undone. Re-run tests to verify.');
+}
+function redoEdit() {
+  if (!redoStack.length) return status('No editor change to redo in this session.');
+  clearTimeout(editTimer); editPending = false;
+  undoStack.push(JSON.parse(JSON.stringify(S.files))); S.files = redoStack.pop();
+  if (!Object.prototype.hasOwnProperty.call(S.files, S.file)) S.file = Object.keys(S.files)[0];
+  brainResult = null; brainContext = null; save(); renderPanel(); status('Editor change restored. Re-run tests to verify.');
+}
+async function callMcpTool(name, args) {
+  if (widget) {
+    const r = await rpc('tools/call', { name, arguments: args });
+    if (r.isError) throw new Error(r.content && r.content[0] ? r.content[0].text : 'MCP tool failed');
+    if (r.structuredContent !== undefined) return r.structuredContent;
+    return { text: r.content && r.content[0] ? r.content[0].text : '' };
+  }
+  const response = await fetch('/api/mcp', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method: 'tools/call', params: { name, arguments: args } }) });
+  const envelope = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(envelope.error && envelope.error.message || envelope.error || ('MCP HTTP ' + response.status));
+  if (envelope.error) throw new Error(envelope.error.message || 'MCP request failed');
+  const result = envelope.result || {};
+  if (result.isError) throw new Error(result.content && result.content[0] ? result.content[0].text : 'MCP tool failed');
+  if (result.structuredContent !== undefined) return result.structuredContent;
+  return { text: result.content && result.content[0] ? result.content[0].text : '' };
+}
+async function runBrainAudit() {
+  brainResult = null; brainContext = null; status('Indexing files and validating startup in the isolated simulator…'); renderPanel();
+  try {
+    const results = await Promise.all([
+      callMcpTool('analyze_bot_project', { files: S.files }),
+      callMcpTool('validate_bot_files', { files: S.files, settings: settings() })
+    ]);
+    brainResult = { analysis: results[0], startup: results[1], checkedAt: new Date().toISOString() };
+    status('Audit complete: ' + results[0].summary.files + ' files indexed; startup errors: ' + ((results[1].errors || []).length) + '. Static findings need review, and this is not real Discord verification.');
+    if (widget) rpc('ui/update-model-context', { content: [{ type: 'text', text: 'Bot Lab Repository Brain audit: ' + JSON.stringify(brainResult).slice(0, 42000) }] }).catch(() => {});
+  } catch (e) {
+    brainResult = { error: e.message, checkedAt: new Date().toISOString() }; status('Repository Brain audit failed: ' + e.message);
+  }
+  renderPanel();
+}
+async function buildBrainContext() {
+  brainQuery = $('brainQuery') ? $('brainQuery').value.trim() : brainQuery;
+  status('Building a redacted, query-focused context pack…');
+  try {
+    brainContext = await callMcpTool('build_project_context', { files: S.files, query: brainQuery, maxChars: 12000 });
+    status('Context pack ready: ' + brainContext.selectedFiles.length + ' files selected, capped at ' + brainContext.maxChars + ' characters.');
+    if (widget) rpc('ui/update-model-context', { content: [{ type: 'text', text: 'Bot Lab AI context pack: ' + brainContext.context }] }).catch(() => {});
+  } catch (e) { status('Context pack failed: ' + e.message); }
+  renderPanel();
+}
+async function copyText(text, label) {
+  try {
+    await navigator.clipboard.writeText(text);
+    status(label + ' copied.');
+  } catch (_) {
+    const o = $('overlay'); o.hidden = false;
+    o.innerHTML = "<div class='modal'><label>Select all and copy " + esc(label) + "</label><textarea rows='12'>" + esc(text) + "</textarea><div class='row'><button class='act' data-do='cancel'>Close</button></div></div>";
+  }
+}
+
 function renderPanel() {
   const p = $('panel'); const name = panel || 'members';
-  p.className = 'panel ' + (name === 'code' || name === 'tests' || name === 'guide' ? 'wide' : name === 'members' ? 'members' + (panel ? ' force' : '') : '');
+  p.className = 'panel ' + (name === 'code' || name === 'tests' || name === 'guide' || name === 'brain' ? 'wide' : name === 'members' ? 'members' + (panel ? ' force' : '') : '');
   const head = (t) => `<div class="bar">${t}<div class="tools"><button class="tool" data-do="closepanel" aria-label="Close panel">✕</button></div></div>`;
   if (name === 'members') {
     p.innerHTML = head('Members') + `<div class="pad">${R.members.map((m) => `<div class="member">${avatar(m.name, m.bot)}<div><div class="name">${esc(m.name)}${m.bot ? '<span class="tag">APP</span>' : ''}</div><div class="muted">${esc(m.roles.join(', '))}</div></div></div>`).join('')}</div>`;
   } else if (name === 'code') {
-    p.innerHTML = head('Bot code') + `<div class="pad"><div class="files">${Object.keys(S.files).map((f) => `<button class="tool ${f === S.file ? 'on' : ''}" data-do="file" data-name="${esc(f)}">${esc(f)}</button>`).join('')}<button class="tool" data-do="addfile">＋ file</button>${S.file !== 'index.js' ? '<button class="tool" data-do="delfile">Delete file</button>' : ''}</div>
-    <div class="editor"><pre id="lineNumbers" class="line-numbers" aria-hidden="true">1</pre><div class="code-pane"><pre id="codeHighlight" class="code-highlight" aria-hidden="true"></pre><textarea id="code" spellcheck="false" aria-label="Source code">${esc(S.files[S.file] || '')}</textarea></div></div>
-    <div class="row"><button class="act" data-do="runcode">▶ Run code</button><button class="act gray" data-do="diff">View diff</button>${S.history.length ? `<button class="act gray" data-do="undo">Restore previous run (${S.history.length})</button>` : ''}</div>
+    p.innerHTML = head('Bot code') + `<div class="pad"><input id="fileFilter" class="file-filter" aria-label="Filter project files" placeholder="Filter files…" value="${esc(fileFilter)}"><div class="file-tree">${renderFileTree()}</div><div class="row"><button class="tool" data-do="addfile">＋ file</button><button class="tool" data-do="renamefile">Rename/move</button>${S.file !== 'index.js' ? '<button class="tool" data-do="delfile">Delete file</button>' : ''}</div>
+     <div class="editor"><pre id="lineNumbers" class="line-numbers" aria-hidden="true">1</pre><div class="code-pane"><pre id="codeHighlight" class="code-highlight" aria-hidden="true"></pre><textarea id="code" spellcheck="false" aria-label="Source code">${esc(S.files[S.file] || '')}</textarea></div></div>
+     <div class="row"><button class="act" data-do="runcode">▶ Run code</button><button class="act gray" data-do="diff">View diff</button><button class="act gray" data-do="undoedit">Undo edit</button><button class="act gray" data-do="redoedit">Redo edit</button><button class="act gray" data-do="savecheckpoint">Save checkpoint</button><button class="act gray" data-do="restorecheckpoint">Restore checkpoint (${S.checkpoints.length})</button>${S.history.length ? '<button class="act gray" data-do="undo">Restore previous run (' + S.history.length + ')</button>' : ''}</div>
     <div class="muted">discord.js only. Never paste a real bot token.</div></div>`;
   } else if (name === 'tests') {
     p.innerHTML = head('Tests') + `<div class="pad"><textarea id="tests" rows="12" spellcheck="false" aria-label="Tests as JSON">${esc(S.tests)}</textarea><div class="row"><button class="act" data-do="runtests">▶ Run all tests</button><button class="act gray" data-do="copy">Copy report for ChatGPT</button></div>
     ${testResult ? `<b class="${testResult.failed ? 'bad' : 'ok'}">${testResult.passed} passed · ${testResult.failed} failed</b>${testResult.results.map((t) => `<div class="card"><b class="${t.pass ? 'ok' : 'bad'}">${t.pass ? '✓' : '✗'}</b> ${esc(t.name)}${t.failures.map((f) => `<div class="muted">${esc(f)}</div>`).join('')}</div>`).join('')}` : ''}</div>`;
+  } else if (name === 'brain') {
+    const a = brainResult && brainResult.analysis;
+    const s = brainResult && brainResult.startup;
+    const metric = (label, value) => "<div class='kpi'><strong>" + esc(value) + "</strong><span class='muted'>" + esc(label) + "</span></div>";
+    const summary = a && a.summary;
+    const metrics = summary ? "<div class='kpi-grid'>" + metric('Files indexed', summary.files) + metric('Detected symbols', summary.symbols) + metric('Local imports', summary.localImports) + metric('Detected handlers', summary.eventHandlers) + metric('Command registrations', summary.detectedCommandRegistrations) + metric('Test cases found', summary.detectedTests) + "</div>" : "";
+    const findings = a ? a.findings.slice(0, 30).map((f) => "<div class='card finding " + esc(f.severity) + "'><b>" + esc(String(f.severity).toUpperCase()) + "</b> " + esc(f.message) + "<div class='muted'>" + esc(f.file || 'Project') + (f.line ? ":" + esc(f.line) : "") + " · " + esc(f.code) + "</div></div>").join("") : "";
+    const fileRows = a ? a.files.slice(0, 60).map((f) => "<div class='card'><b>" + esc(f.path) + "</b><div class='muted'>" + esc(f.lines) + " lines · " + esc(f.symbolCount) + " symbols · " + esc(f.imports.length) + " relative imports</div></div>").join("") : "";
+    const startupHtml = s ? "<div class='card'><b class='" + (s.ok && !(s.errors || []).length ? "ok" : "bad") + "'>Isolated startup: " + (s.ok && !(s.errors || []).length ? "no errors detected" : "issues detected") + "</b><div class='muted'>" + esc((s.errors || []).length) + " errors · " + esc((s.warnings || []).length) + " warnings · " + esc((s.commands || []).length) + " registered commands in this run</div>" + (s.errors || []).slice(0, 10).map((e) => "<div class='bad'>" + esc(e.message) + "</div>").join("") + "</div>" : "";
+    const contextHtml = brainContext ? "<div class='card'><b>Context pack ready</b><div class='muted'>" + esc(brainContext.selectedFiles.length) + " files · " + esc(brainContext.context.length) + " characters · sensitive files excluded/redacted</div><button class='act gray' data-do='copycontext'>Copy context pack</button><pre class='brain-context'>" + esc(brainContext.context) + "</pre></div>" : "";
+    p.innerHTML = head('Project Brain') +
+      "<div class='pad'><div class='card'><b>Repository Brain</b><div class='muted'>Map files, symbols, imports, event handlers, likely slash commands and tests. The startup check runs only inside the isolated QuickJS simulator; no real Discord connection is made.</div></div>" +
+      "<input id='brainQuery' class='file-filter' aria-label='Context query' placeholder='Find context for a feature or bug, e.g. ticket close' value='" + esc(brainQuery) + "'>" +
+      "<div class='row'><button class='act' data-do='brain'>Run full audit</button><button class='act gray' data-do='buildcontext'>Build AI context</button><button class='act gray' data-do='copybrain'>Copy audit report</button></div>" +
+      (brainResult && brainResult.error ? "<div class='card bad'>" + esc(brainResult.error) + "</div>" : "") +
+      (brainResult ? "<div class='muted'>Last checked: " + esc(brainResult.checkedAt) + "</div>" : "<div class='muted'>Run the audit to index the current workspace and check startup behavior.</div>") +
+      metrics + startupHtml +
+      (summary ? "<div class='card'><b>Findings summary</b><div class='muted'>" + esc(JSON.stringify(summary.findingCounts)) + "</div><div class='muted'>Heuristic findings are review leads, not confirmed bugs. A clean audit is not proof of real Discord compatibility.</div></div>" : "") +
+      (findings ? "<b>Prioritized findings</b>" + findings : "") +
+      (fileRows ? "<b>File inventory</b>" + fileRows : "") +
+      contextHtml + "</div>";
   } else if (name === 'guide') {
     p.innerHTML = head('ChatGPT workflow guide') +
       '<div class="pad">' +
@@ -437,6 +559,8 @@ function report() {
       logs: R.logs.slice(-30), events: R.events.slice(-30)
     },
     testResult,
+    repositoryBrain: brainResult ? { checkedAt: brainResult.checkedAt, summary: brainResult.analysis && brainResult.analysis.summary, startupErrors: brainResult.startup && brainResult.startup.errors, error: brainResult.error } : null,
+    contextPack: brainContext ? { query: brainContext.query, selectedFiles: brainContext.selectedFiles, maxChars: brainContext.maxChars } : null,
     settings: settings()
   };
   return JSON.stringify(snapshot, (key, value) => /token|secret|password|api[_-]?key/i.test(key) ? '[REDACTED]' : value, 2).slice(0, 45000);
@@ -455,9 +579,9 @@ function applyWorkspace(data) {
   const isWorkspace = data && typeof data === 'object' && data.files && typeof data.files === 'object' && !Array.isArray(data.files);
   const files = isWorkspace ? data.files : data;
   if (!files || typeof files !== 'object' || Array.isArray(files) || !Object.keys(files).length) throw new Error('Paste/import a non-empty file map or workspace JSON.');
-  if (JSON.stringify(files).length > 300000) throw new Error('Source files exceed the 300 KB runtime limit.');
+  if (Object.keys(files).length > 200 || JSON.stringify(files).length > 300000) throw new Error('Workspace exceeds the 200-file or 300 KB limit.');
   for (const [name, source] of Object.entries(files)) {
-    if (typeof source !== 'string' || !name || name.length > 180 || name.startsWith('/') || name.includes('..')) throw new Error('Invalid file path or file contents: ' + name);
+    if (!isSafeFileName(name) || typeof source !== 'string') throw new Error('Invalid file path or file contents: ' + name);
   }
   S.files = { ...files }; S.file = Object.keys(S.files)[0];
   if (isWorkspace && typeof data.tests === 'string') S.tests = data.tests;
@@ -556,14 +680,14 @@ $('input').addEventListener('keydown', (e) => {
   act(v.startsWith('/') && R.commands.some((c) => c.name === v.slice(1).split(' ')[0]) ? parseSlash(v) : { type: 'message', content: v });
 });
 $('who').addEventListener('change', (e) => { S.who = e.target.value; save(); renderAll(); });
-document.addEventListener('input', (e) => { if (e.target.id === 'code') { S.files[S.file] = e.target.value; save(); updateLineNumbers(); } if (e.target.id === 'tests') { S.tests = e.target.value; save(); } });
+document.addEventListener('input', (e) => { if (e.target.id === 'code') { recordEditCheckpoint(); S.files[S.file] = e.target.value; brainResult = null; brainContext = null; save(); updateLineNumbers(); } if (e.target.id === 'tests') { S.tests = e.target.value; save(); } if (e.target.id === 'fileFilter') { fileFilter = e.target.value.toLowerCase(); document.querySelectorAll('[data-file-path]').forEach((b) => { b.hidden = !b.dataset.filePath.toLowerCase().includes(fileFilter); }); } if (e.target.id === 'brainQuery') brainQuery = e.target.value; } );
 document.addEventListener('scroll', (e) => { if (e.target.id === 'code') updateLineNumbers(); }, true);
 document.addEventListener('keydown', (e) => {
   if (e.target.id !== 'code' || e.key !== 'Tab') return;
   e.preventDefault();
   const code = e.target, start = code.selectionStart, end = code.selectionEnd;
-  code.setRangeText('  ', start, end, 'end');
-  S.files[S.file] = code.value; save(); updateLineNumbers();
+  recordEditCheckpoint(); code.setRangeText('  ', start, end, 'end');
+  S.files[S.file] = code.value; brainResult = null; brainContext = null; save(); updateLineNumbers();
 });
 document.addEventListener('change', async (e) => {
   const s = e.target.closest('[data-select]');
@@ -606,8 +730,17 @@ document.addEventListener('click', async (e) => {
     case 'suggest': $('input').value = d.text; $('input').focus(); $('ac').hidden = true; break;
     case 'addchannel': ask('New channel name', (v) => { const n = v.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').slice(0, 80); S.channels.push(n); S.channel = n; runNow(); }); break;
     case 'file': S.file = d.name; renderPanel(); break;
-    case 'addfile': ask('File name, e.g. commands/ping.js', (v) => { S.files[v] ||= ''; S.file = v; save(); renderPanel(); }); break;
-    case 'delfile': delete S.files[S.file]; S.file = Object.keys(S.files)[0]; save(); renderPanel(); break;
+    case 'addfile': ask('File name, e.g. commands/ping.js', (v) => { if (!isSafeFileName(v)) return status('Use a safe relative file path without .. or backslashes.'); if (Object.keys(S.files).length >= 200) return status('The workspace supports up to 200 files.'); if (Object.prototype.hasOwnProperty.call(S.files, v)) return status('That file already exists.'); S.files[v] = ''; S.file = v; brainResult = null; brainContext = null; save(); renderPanel(); }); break;
+    case 'renamefile': ask('New relative path, e.g. commands/ping.js', (v) => { if (!isSafeFileName(v)) return status('Use a safe relative file path without .. or backslashes.'); if (Object.prototype.hasOwnProperty.call(S.files, v)) return status('That file already exists.'); const old = S.file; S.files[v] = S.files[old]; delete S.files[old]; S.file = v; brainResult = null; brainContext = null; save(); renderPanel(); status('File renamed. Review relative imports, then run the audit and all tests.'); }); break;
+    case 'delfile': if (Object.keys(S.files).length <= 1) { status('Keep at least one source file in the workspace.'); break; } delete S.files[S.file]; S.file = Object.keys(S.files)[0]; brainResult = null; brainContext = null; save(); renderPanel(); break;
+    case 'undoedit': undoEdit(); break;
+    case 'redoedit': redoEdit(); break;
+    case 'savecheckpoint': saveWorkspaceCheckpoint(); break;
+    case 'restorecheckpoint': restoreWorkspaceCheckpoint(); break;
+    case 'brain': if (!busy) { t.disabled = true; runBrainAudit().finally(() => { t.disabled = false; }); } break;
+    case 'buildcontext': t.disabled = true; buildBrainContext().finally(() => { t.disabled = false; }); break;
+    case 'copycontext': if (brainContext && brainContext.context) copyText(brainContext.context, 'AI context pack'); else status('Build the context pack first.'); break;
+    case 'copybrain': if (brainResult) copyText(JSON.stringify(brainResult, null, 2).slice(0, 45000), 'Repository Brain audit'); else status('Run the audit first.'); break;
     case 'runcode': {
       const snap = JSON.stringify(S.ran || null), now = JSON.stringify(S.files);
       if (S.ran && snap !== now) S.history = [...S.history, S.ran].slice(-10);
@@ -635,10 +768,7 @@ document.addEventListener('click', async (e) => {
       try { applyPastedWorkspace(); }
       catch (err) { status('Paste import failed: ' + err.message); }
       break;
-    case 'copy':
-      try { await navigator.clipboard.writeText(report()); t.textContent = 'Copied ✓'; }
-      catch (_) { $('overlay').hidden = false; $('overlay').innerHTML = `<div class="modal"><label>Select all and copy</label><textarea rows="12">${esc(report())}</textarea><div class="row"><button class="act" data-do="cancel">Close</button></div></div>`; }
-      break;
+    case 'copy': await copyText(report(), 'ChatGPT report'); break;
   }
 });
 
