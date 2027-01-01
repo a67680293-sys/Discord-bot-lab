@@ -23,3 +23,18 @@ The test suite includes the built-in demo regression scenarios and input-validat
 Discord.js APIs are mocked; common v14-style features are covered, not all of them. No voice, Python, databases, arbitrary npm packages, external network calls, or real Discord API access. Screenshots are server-side chat renderings, not browser captures. A passing simulation does not prove a bot works on real Discord. Never add a real bot token or other credential to the workspace.
 
 The simulator and MCP endpoints are currently unauthenticated; treat them as public and do not submit private bot code or secrets.
+
+
+## Repository Brain and AI tools
+
+The MCP endpoint exposes:
+- `analyze_bot_project`: static file, symbol, import, event, command, test and heuristic finding index.
+- `build_project_context`: a bounded, query-ranked context pack for an AI debugging request, with credential-file exclusion and sensitive-line redaction.
+- `audit_bot_project`: static analysis plus isolated startup validation and optional custom tests.
+- `benchmark_bot`: repeated bounded simulator timing. Results include QuickJS startup and simulator overhead, not real Discord latency.
+
+The MCP endpoint also rejects requests above 360 KB and batches with more than three messages. The execution engine rejects unsafe file paths, non-string contents and more than 200 files. These guardrails do not replace platform-side abuse prevention.
+
+## Verification
+
+Run `npm install` and `npm test` under Node.js 22. GitHub Actions is configured to run those checks on pushes and pull requests. A passing simulation is not proof of real Discord compatibility.

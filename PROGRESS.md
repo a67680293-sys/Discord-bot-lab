@@ -81,3 +81,12 @@ A ChatGPT-first Discord.js bot simulator with a Discord-inspired interface, isol
 - Added a server-side provider allowlist: fixed GET URLs only, no arbitrary URL parameter, redirects blocked, five-second timeout, 500 KB response cap, and 30-second shared caching.
 - Added tests for invalid provider rejection, non-GET rejection, and the fixed Neko URL behavior.
 - Live API checks are separate from sandbox execution. Bot code remains network-isolated and uses deterministic fixtures so untrusted uploaded code cannot perform arbitrary outbound requests.
+
+
+## Stage 1B — Repository Brain and MCP reliability
+- Added `lib/analyzer.js`: bounded project indexing, symbol/import/event/command/test heuristics, unresolved relative-import findings, static risk hints, credential-file exclusion, sensitive-line redaction, and query-ranked context packs.
+- Added MCP tools: `analyze_bot_project`, `build_project_context`, `audit_bot_project`, and `benchmark_bot`.
+- Added request-size and JSON-RPC batch limits to the MCP endpoint.
+- Tightened runtime input validation for file count, file path safety, string-only source, and byte limits.
+- Added analyzer/MCP regression tests and a Node.js 22 GitHub Actions workflow. (CI workflow creation is being applied separately.)
+- Verification still required after CI runs: confirm workflow success, live MCP tools/list, browser interactions on mobile, and production behavior after Vercel finishes deploying.

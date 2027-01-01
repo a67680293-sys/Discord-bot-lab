@@ -1,0 +1,56 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const handler = require('../api/mcp');
+
+async function request(body, method = 'POST') {
+  const response = {
+    statusCode: 200, headers: {}, body: undefined, ended: false,
+    setHeader(k, v) { this.headers[k] = v; },
+    status(code) { this.statusCode = code; return this; },
+    json(value) { this.body = value; return this; },
+    end() { this.ended = true; return this; }
+  };
+  await handler({ method, body }, response);
+  return response;
+}
+
+test('MCP tools/list exposes project analysis, context, audit and benchmark tools', async () => {
+  const res = await request({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+  const names = res.body.result.tools.map((t) => t.name);
+  for (const name of ['analyze_bot_project', 'build_project_context', 'audit_bot_project', 'benchmark_bot']) {
+    assert.equal(names.includes(name), true, 'missing MCP tool ' + name);
+  }
+});
+
+test('analyze_bot_project returns structured static-analysis evidence', async () => {
+  const res = await request({
+    jsonrpc: '2.0', id: 2, method: 'tools/call',
+    params: { name: 'analyze_bot_project', arguments: { files: { 'index.js': "client.once('ready', () => {}); function main() {}" } } }
+  });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.result.structuredContent.reportType, 'bot-lab-project-analysis');
+  assert.equal(res.body.result.structuredContent.summary.files, 1);
+});
+
+test('build_project_context does not return a credential literal', async () => {
+  const res = await request({
+    jsonrpc: '2.0', id: 3, method: 'tools/call',
+    params: { name: 'build_project_context', arguments: { files: { 'index.js': "const API_KEY = 'private-value-must-never-appear'; function main() {}" }, query: 'main' } }
+  });
+  assert.equal(res.body.result.structuredContent.reportType, 'bot-lab-ai-context');
+  assert.equal(res.body.result.content[0].text.includes('private-value-must-never-appear'), false);
+});
+
+test('MCP endpoint rejects oversized request bodies and too-large batches', async () => {
+  const tooBig = await request({ jsonrpc: '2.0', id: 4, method: 'ping', payload: 'x'.repeat(361000) });
+  assert.equal(tooBig.statusCode, 413);
+  const tooMany = await request([1,2,3,4].map((id) => ({ jsonrpc: '2.0', id, method: 'ping' })));
+  assert.equal(tooMany.statusCode, 400);
+});
+
+test('MCP endpoint rejects non-POST requests with the documented status', async () => {
+  const res = await request(null, 'GET');
+  assert.equal(res.statusCode, 405);
+});
