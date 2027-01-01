@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const handler = require('../api/mcp');
+const { DEMO } = require('../lib/demo');
 
 async function request(body, method = 'POST') {
   const response = {
@@ -53,4 +54,30 @@ test('MCP endpoint rejects oversized request bodies and too-large batches', asyn
 test('MCP endpoint rejects non-POST requests with the documented status', async () => {
   const res = await request(null, 'GET');
   assert.equal(res.statusCode, 405);
+});
+
+test('audit_bot_project does not pass a workspace with startup syntax errors', async () => {
+  const res = await request({
+    jsonrpc: '2.0', id: 5, method: 'tools/call',
+    params: { name: 'audit_bot_project', arguments: { files: { 'index.js': 'function (' } } }
+  });
+  const audit = res.body.result.structuredContent;
+  assert.equal(audit.status, 'issues-found');
+  assert.equal(audit.checks.startupClean, false);
+  assert.equal(audit.startup.errors.length > 0, true);
+});
+
+test('compare_bot_runs identifies which state category changed', async () => {
+  const after = DEMO.replace('Pong! ', 'Ping text changed ');
+  const res = await request({
+    jsonrpc: '2.0', id: 6, method: 'tools/call',
+    params: { name: 'compare_bot_runs', arguments: {
+      beforeFiles: { 'index.js': DEMO },
+      afterFiles: { 'index.js': after },
+      actions: [{ type: 'slash', command: 'ping' }]
+    } }
+  });
+  const comparison = res.body.result.structuredContent;
+  assert.equal(comparison.changed.some((x) => x.startsWith('messages:')), true);
+  assert.equal(comparison.diffs.some((x) => x.category === 'messages'), true);
 });
