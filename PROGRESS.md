@@ -88,5 +88,5 @@ A ChatGPT-first Discord.js bot simulator with a Discord-inspired interface, isol
 - Added MCP tools: `analyze_bot_project`, `build_project_context`, `audit_bot_project`, and `benchmark_bot`.
 - Added request-size and JSON-RPC batch limits to the MCP endpoint.
 - Tightened runtime input validation for file count, file path safety, string-only source, and byte limits.
-- Added analyzer/MCP regression tests and a Node.js 22 GitHub Actions workflow. (CI workflow creation is being applied separately.)
+- Added analyzer/MCP regression tests. GitHub Actions workflow creation remains blocked: the connected GitHub integration returned 403 when creating `.github/workflows/test.yml`; no CI workflow is active.
 - Verification still required after CI runs: confirm workflow success, live MCP tools/list, browser interactions on mobile, and production behavior after Vercel finishes deploying.

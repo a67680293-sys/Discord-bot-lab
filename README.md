@@ -37,4 +37,4 @@ The MCP endpoint also rejects requests above 360 KB and batches with more than t
 
 ## Verification
 
-Run `npm install` and `npm test` under Node.js 22. GitHub Actions is configured to run those checks on pushes and pull requests. A passing simulation is not proof of real Discord compatibility.
+Run `npm install` and `npm test` under Node.js 22. The GitHub Actions workflow could not be created in this session: the connected GitHub integration returned 403 (resource not accessible) for new workflow files. No active CI workflow is claimed. Until repository permissions are fixed, run `npm install --no-audit --no-fund && npm test` manually in Node.js 22. A passing simulation is not proof of real Discord compatibility.
