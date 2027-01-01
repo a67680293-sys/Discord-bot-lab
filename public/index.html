@@ -178,7 +178,7 @@ const STARTER_TESTS = JSON.stringify([
 const S = Object.assign({ files: { 'index.js': STARTER }, file: 'index.js', actions: [], who: 'alice', channel: 'general', channels: [], tests: STARTER_TESTS, history: [], checkpoints: [], light: false, settings: {} }, store.get() || {});
 S.checkpoints = Array.isArray(S.checkpoints) ? S.checkpoints : [];
 let R = { messages: [], commands: [], channels: [{ name: 'general' }], members: [], roles: [], errors: [], logs: [], warnings: [], events: [] };
-let testResult = null, brainResult = null, brainContext = null, brainQuery = '', fileFilter = '', panel = '', busy = false, widget = false, dismissedModal = '', editPending = false, editTimer = null;
+let testResult = null, brainResult = null, brainContext = null, benchmarkResult = null, brainQuery = '', fileFilter = '', panel = '', busy = false, widget = false, dismissedModal = '', editPending = false, editTimer = null;
 const undoStack = [], redoStack = [];
 const STARTED = Date.now();
 const save = () => store.set(S);
@@ -370,18 +370,42 @@ async function callMcpTool(name, args) {
   return { text: result.content && result.content[0] ? result.content[0].text : '' };
 }
 async function runBrainAudit() {
-  brainResult = null; brainContext = null; status('Indexing files and validating startup in the isolated simulator…'); renderPanel();
+  brainResult = null; brainContext = null; benchmarkResult = null;
+  status('Indexing files, validating startup and running scenario tests…'); renderPanel();
+  let parsedTests = null, testsParseError = '';
   try {
-    const results = await Promise.all([
+    parsedTests = JSON.parse(S.tests);
+    if (!Array.isArray(parsedTests) || !parsedTests.length) throw new Error('Test scenarios must be a non-empty JSON array.');
+  } catch (e) { testsParseError = e.message; }
+  try {
+    const calls = [
       callMcpTool('analyze_bot_project', { files: S.files }),
       callMcpTool('validate_bot_files', { files: S.files, settings: settings() })
-    ]);
-    brainResult = { analysis: results[0], startup: results[1], checkedAt: new Date().toISOString() };
-    status('Audit complete: ' + results[0].summary.files + ' files indexed; startup errors: ' + ((results[1].errors || []).length) + '. Static findings need review, and this is not real Discord verification.');
+    ];
+    if (!testsParseError) calls.push(callMcpTool('run_tests', { files: S.files, tests: parsedTests, settings: settings() }));
+    const results = await Promise.all(calls);
+    brainResult = { analysis: results[0], startup: results[1], tests: results[2] || null, testsParseError, checkedAt: new Date().toISOString() };
+    if (brainResult.tests) testResult = brainResult.tests;
+    const testSummary = brainResult.tests ? '; tests: ' + brainResult.tests.passed + ' passed, ' + brainResult.tests.failed + ' failed' : '; tests were not run: ' + testsParseError;
+    status('Audit complete: ' + results[0].summary.files + ' files indexed; startup errors: ' + ((results[1].errors || []).length) + testSummary + '. Static findings are heuristic; no real Discord verification.');
     if (widget) rpc('ui/update-model-context', { content: [{ type: 'text', text: 'Bot Lab Repository Brain audit: ' + JSON.stringify(brainResult).slice(0, 42000) }] }).catch(() => {});
   } catch (e) {
     brainResult = { error: e.message, checkedAt: new Date().toISOString() }; status('Repository Brain audit failed: ' + e.message);
   }
+  renderPanel();
+}
+async function runBrainBenchmark() {
+  status('Running three bounded benchmark iterations…');
+  try {
+    let selectedActions = [];
+    try {
+      const tests = JSON.parse(S.tests);
+      if (Array.isArray(tests) && tests[0] && Array.isArray(tests[0].actions)) selectedActions = tests[0].actions.slice(0, 20);
+    } catch (_) {}
+    benchmarkResult = await callMcpTool('benchmark_bot', { files: S.files, actions: selectedActions, settings: settings(), iterations: 3 });
+    status('Benchmark complete. Median simulator time: ' + benchmarkResult.summary.medianMs + ' ms. This includes VM/simulator overhead, not real Discord latency.');
+    if (widget) rpc('ui/update-model-context', { content: [{ type: 'text', text: 'Bot Lab simulator benchmark: ' + JSON.stringify(benchmarkResult) }] }).catch(() => {});
+  } catch (e) { benchmarkResult = { error: e.message }; status('Benchmark failed: ' + e.message); }
   renderPanel();
 }
 async function buildBrainContext() {
@@ -431,11 +455,13 @@ function renderPanel() {
     p.innerHTML = head('Project Brain') +
       "<div class='pad'><div class='card'><b>Repository Brain</b><div class='muted'>Map files, symbols, imports, event handlers, likely slash commands and tests. The startup check runs only inside the isolated QuickJS simulator; no real Discord connection is made.</div></div>" +
       "<input id='brainQuery' class='file-filter' aria-label='Context query' placeholder='Find context for a feature or bug, e.g. ticket close' value='" + esc(brainQuery) + "'>" +
-      "<div class='row'><button class='act' data-do='brain'>Run full audit</button><button class='act gray' data-do='buildcontext'>Build AI context</button><button class='act gray' data-do='copybrain'>Copy audit report</button></div>" +
+      "<div class='row'><button class='act' data-do='brain'>Run audit + tests</button><button class='act gray' data-do='buildcontext'>Build AI context</button><button class='act gray' data-do='benchmark'>Benchmark</button><button class='act gray' data-do='copybrain'>Copy audit report</button></div>" +
       (brainResult && brainResult.error ? "<div class='card bad'>" + esc(brainResult.error) + "</div>" : "") +
       (brainResult ? "<div class='muted'>Last checked: " + esc(brainResult.checkedAt) + "</div>" : "<div class='muted'>Run the audit to index the current workspace and check startup behavior.</div>") +
       metrics + startupHtml +
       (summary ? "<div class='card'><b>Findings summary</b><div class='muted'>" + esc(JSON.stringify(summary.findingCounts)) + "</div><div class='muted'>Heuristic findings are review leads, not confirmed bugs. A clean audit is not proof of real Discord compatibility.</div></div>" : "") +
+      (brainResult && brainResult.tests ? "<div class='card'><b class='" + (brainResult.tests.failed ? "bad" : "ok") + "'>Scenario tests: " + esc(brainResult.tests.passed) + " passed · " + esc(brainResult.tests.failed) + " failed</b>" + brainResult.tests.results.map((t) => "<div class='card'><b class='" + (t.pass ? "ok" : "bad") + "'>" + (t.pass ? "PASS" : "FAIL") + "</b> " + esc(t.name) + t.failures.map((f) => "<div class='muted'>" + esc(f) + "</div>").join("") + "</div>").join("") + "</div>" : brainResult && brainResult.testsParseError ? "<div class='card bad'>Tests skipped: " + esc(brainResult.testsParseError) + "</div>" : "") +
+      (benchmarkResult ? "<div class='card'><b>Simulator benchmark</b>" + (benchmarkResult.error ? "<div class='bad'>" + esc(benchmarkResult.error) + "</div>" : "<div class='kpi-grid'>" + metric('Median ms', benchmarkResult.summary.medianMs) + metric('Mean ms', benchmarkResult.summary.meanMs) + metric('Min ms', benchmarkResult.summary.minMs) + metric('Max ms', benchmarkResult.summary.maxMs) + "</div><div class='muted'>" + esc(benchmarkResult.measurement) + "</div>") + "</div>" : "") +
       (findings ? "<b>Prioritized findings</b>" + findings : "") +
       (fileRows ? "<b>File inventory</b>" + fileRows : "") +
       contextHtml + "</div>";
@@ -738,6 +764,7 @@ document.addEventListener('click', async (e) => {
     case 'savecheckpoint': saveWorkspaceCheckpoint(); break;
     case 'restorecheckpoint': restoreWorkspaceCheckpoint(); break;
     case 'brain': if (!busy) { t.disabled = true; runBrainAudit().finally(() => { t.disabled = false; }); } break;
+    case 'benchmark': t.disabled = true; runBrainBenchmark().finally(() => { t.disabled = false; }); break;
     case 'buildcontext': t.disabled = true; buildBrainContext().finally(() => { t.disabled = false; }); break;
     case 'copycontext': if (brainContext && brainContext.context) copyText(brainContext.context, 'AI context pack'); else status('Build the context pack first.'); break;
     case 'copybrain': if (brainResult) copyText(JSON.stringify(brainResult, null, 2).slice(0, 45000), 'Repository Brain audit'); else status('Run the audit first.'); break;
