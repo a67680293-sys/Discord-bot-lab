@@ -4,6 +4,7 @@ const path = require('path');
 const { run, runTests, textOf } = require('../lib/engine');
 const { screenshot } = require('../lib/screenshot');
 const { DEMO, TESTS } = require('../lib/demo');
+const { analyzeProject, buildProjectContext } = require('../lib/analyzer');
 
 const UI_URI = 'ui://bot-lab/view-v2.html';
 const LOOP = `Workflow: 1) inspect the current files; 2) call validate_bot_files before changing code; 3) reproduce the issue with a minimal action; 4) run_tests; 5) read every failure; 6) use compare_bot_runs to compare the old and new files with the same actions; 7) use screenshot_bot to inspect the visual output; 8) rerun ALL tests after each fix. Repeat until tests pass. After 8 rounds on the same problem, stop and explain the blocker. Never weaken a test. Never ask for a real bot token. A simulator pass is not proof it works on real Discord.`;
@@ -33,6 +34,10 @@ const tools = [
   { name: 'run_tests', title: 'Run bot tests', description: 'Run a list of test scenarios against the bot code and report pass or fail with reasons.', inputSchema: schema({ files, tests: { type: 'array', items: { type: 'object' } }, settings }, ['files', 'tests']) },
   { name: 'validate_bot_files', title: 'Validate bot workspace', description: 'Boot the bot with no user actions to catch syntax, startup, command-registration, and runtime errors before editing further.', inputSchema: schema({ files, settings }, ['files']) },
   { name: 'compare_bot_runs', title: 'Compare before and after', description: 'Run two versions of a bot against the same simulated actions and return structured output/state differences.', inputSchema: schema({ beforeFiles: files, afterFiles: files, actions, settings }, ['beforeFiles', 'afterFiles']) },
+  { name: 'analyze_bot_project', title: 'Analyze bot project', description: 'Build a static repository map of files, symbols, local imports, event handlers, likely command registrations, detected tests, and prioritized heuristic findings. Does not execute the project.', inputSchema: schema({ files }, ['files']) },
+  { name: 'build_project_context', title: 'Build relevant AI context', description: 'Create a compact context pack ranked for a debugging or feature query. Excludes credential-named files and redacts sensitive assignment lines.', inputSchema: schema({ files, query: { type: 'string' }, maxChars: { type: 'integer', minimum: 800, maximum: 20000 }, paths: { type: 'array', items: { type: 'string' } } }, ['files']) },
+  { name: 'audit_bot_project', title: 'Audit project and validate startup', description: 'Run static analysis plus an isolated startup simulation; optionally replay supplied regression tests. Clearly separates heuristic findings from runtime/test evidence.', inputSchema: schema({ files, settings, tests: { type: 'array', items: { type: 'object' } } }, ['files']) },
+  { name: 'benchmark_bot', title: 'Benchmark simulated runs', description: 'Measure full simulator wall-clock duration over a small bounded number of repeated runs. Includes VM/startup overhead; not a real-Discord latency benchmark.', inputSchema: schema({ files, actions, settings, iterations: { type: 'integer', minimum: 1, maximum: 5 } }, ['files']) },
   { name: 'screenshot_bot', title: 'Screenshot the chat', description: 'Run the actions and return a PNG picture of the chat so you can check how the replies look.', inputSchema: schema({ files, actions, settings, channel: { type: 'string' }, width: { type: 'integer', minimum: 360, maximum: 1000 } }, ['files']) },
   { name: 'open_bot_lab', title: 'Open Bot Lab', description: 'Show the interactive Discord-style simulator to the user with this bot and these actions.', inputSchema: schema({ files, actions, settings }, ['files']), _meta: { ui: { resourceUri: UI_URI }, 'openai/outputTemplate': UI_URI } },
 ].map((t) => ({ annotations: readOnly, ...t }));
@@ -80,6 +85,53 @@ async function callTool(name, a = {}) {
     const changed = JSON.stringify(before) === JSON.stringify(after) ? [] : ['Simulated output or state differs between versions.'];
     return say('BEFORE\\n' + transcript(beforeRun) + '\\n\\nAFTER\\n' + transcript(afterRun) + '\\n\\nDIFF\\n' + (changed.join('\\n') || 'No differences detected.'), { before, after, changed });
   }
+  if (name === 'analyze_bot_project') {
+    const result = analyzeProject(a.files);
+    return say('Static project analysis: ' + result.summary.files + ' files, ' + result.summary.symbols + ' symbols, ' + result.findings.length + ' heuristic findings. Review high-severity findings; static checks cannot prove correctness.', result);
+  }
+  if (name === 'build_project_context') {
+    const result = buildProjectContext(a.files, { query: a.query, maxChars: a.maxChars, paths: a.paths });
+    return say(result.context, result);
+  }
+  if (name === 'audit_bot_project') {
+    const analysis = analyzeProject(a.files);
+    const runResult = await run({ files: a.files, actions: [], settings: a.settings });
+    let tests = null;
+    if (Array.isArray(a.tests) && a.tests.length) tests = await runTests(a.files, a.tests, a.settings);
+    const result = {
+      reportType: 'bot-lab-audit',
+      status: runResult.ok && (!tests || tests.failed === 0) ? 'passed-simulation-checks' : 'issues-found',
+      staticAnalysis: analysis,
+      startup: { ok: runResult.ok, errors: runResult.errors, warnings: runResult.warnings, commands: runResult.commands },
+      tests,
+      assurance: 'This is static analysis and isolated simulation only. It is not proof of real Discord or external integration compatibility.'
+    };
+    return say('Audit result: ' + result.status + '; static findings: ' + analysis.findings.length + '; startup errors: ' + runResult.errors.length + '; ' + (tests ? tests.passed + ' passed, ' + tests.failed + ' failed tests.' : 'No custom tests supplied.'), result);
+  }
+  if (name === 'benchmark_bot') {
+    const actions = Array.isArray(a.actions) ? a.actions : [];
+    if (actions.length > 50) throw new Error('Benchmark actions are limited to 50 per run.');
+    const iterations = Math.max(1, Math.min(5, Number.isInteger(a.iterations) ? a.iterations : 3));
+    const samples = [];
+    for (let i = 0; i < iterations; i++) {
+      const started = Date.now();
+      const output = await run({ files: a.files, actions, settings: a.settings });
+      samples.push({ iteration: i + 1, durationMs: Date.now() - started, ok: !!output.ok, errors: output.errors.length });
+    }
+    const sorted = samples.map((x) => x.durationMs).sort((x, y) => x - y);
+    const median = sorted[Math.floor((sorted.length - 1) / 2)];
+    const p95 = sorted[Math.max(0, Math.ceil(sorted.length * 0.95) - 1)];
+    const result = {
+      reportType: 'bot-lab-simulator-benchmark',
+      iterations,
+      actionCount: actions.length,
+      samples,
+      summary: { minMs: sorted[0], medianMs: median, meanMs: Math.round(sorted.reduce((n, x) => n + x, 0) / sorted.length), p95Ms: p95, maxMs: sorted[sorted.length - 1] },
+      measurement: 'Observed wall-clock time for each complete QuickJS simulator run, including VM setup and rendering/state processing. This is not real-Discord latency.',
+      allRunsOk: samples.every((x) => x.ok && x.errors === 0)
+    };
+    return say('Simulator benchmark: ' + iterations + ' runs; median ' + median + ' ms; all runs clean: ' + result.allRunsOk + '. This includes simulator overhead.', result);
+  }
   if (name === 'screenshot_bot') {
     const r = await run(a);
     const png = await screenshot(r, { width: a.width, channel: a.channel });
@@ -119,7 +171,11 @@ module.exports = async function handler(req, res) {
   let body;
   try { body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body; } catch (_) { body = null; }
   if (!body || typeof body !== 'object') return res.status(400).json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
+  let bodySize;
+  try { bodySize = Buffer.byteLength(JSON.stringify(body)); } catch (_) { return res.status(400).json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid request body' } }); }
+  if (bodySize > 360000) return res.status(413).json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Request is too large (360 KB maximum).' } });
   const batch = Array.isArray(body);
+  if (batch && body.length > 3) return res.status(400).json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Batches are limited to 3 messages per request.' } });
   const out = [];
   for (const msg of (batch ? body : [body]).slice(0, 10)) {
     if (!msg || msg.id === undefined || !msg.method) continue; // notifications need no reply
